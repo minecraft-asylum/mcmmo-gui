@@ -21,6 +21,8 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 
 ![Detailed information about the mcMMO Mining skill with sub-skills, level and stats](https://cdn.modrinth.com/data/cS7NoTsV/images/2271c3a88d90a4cfe4f0f957315f7d4df3318331.png)
 
+**Video:** [mcMMO GUI in one minute](https://youtu.be/CU2kazK-keU) (YouTube)
+
 **Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.3.000+. (Icons and player heads from Minecraft 1.21.9.)
 
 **Installation:** put the jar into `plugins/` and restart.
