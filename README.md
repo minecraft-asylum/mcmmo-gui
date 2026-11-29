@@ -2,6 +2,8 @@
 
 In-game menus for mcMMO. Browse skills, abilities, guides and leaderboards in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition.
 
+**Download:** [Modrinth](https://modrinth.com/plugin/mcmmo-gui) · [Hangar](https://hangar.papermc.io/minoneer/mcMMO-GUI) · [GitHub Releases](https://github.com/minecraft-asylum/mcmmo-gui/releases)
+
 View your mcMMO skills at a glance, explore detailed statistics and progression, read guides in-game, and compare your rank to others.
 **mcMMO GUI** takes mcMMO's information from chat and puts it into Minecraft's own dialog screens. No resource pack, no client mod, and no chest GUIs.
 
