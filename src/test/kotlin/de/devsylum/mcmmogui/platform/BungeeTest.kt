@@ -1,0 +1,93 @@
+package de.devsylum.mcmmogui.platform
+
+import com.google.gson.JsonParser
+import de.devsylum.mcmmogui.menu.Board
+import de.devsylum.mcmmogui.menu.Boards
+import de.devsylum.mcmmogui.menu.Clicks
+import de.devsylum.mcmmogui.menu.LocaleTest
+import de.devsylum.mcmmogui.menu.Overview
+import de.devsylum.mcmmogui.menu.Screen
+import de.devsylum.mcmmogui.menu.Screens
+import de.devsylum.mcmmogui.menu.SkillEntry
+import de.devsylum.mcmmogui.menu.Tab
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
+import net.md_5.bungee.api.dialog.DialogBase
+import net.md_5.bungee.api.dialog.MultiActionDialog
+import net.md_5.bungee.api.dialog.NoticeDialog
+import net.md_5.bungee.api.dialog.action.CustomClickAction
+import net.md_5.bungee.api.dialog.body.PlainMessageBody
+import net.md_5.bungee.chat.ChatVersion
+import net.md_5.bungee.chat.VersionedComponentSerializer
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+/** Object components need BungeeCord chat 1.21-R0.4 (Spigot 1.21.9+). */
+class BungeeTest {
+
+    // How Spigot writes chat for a 1.21.5+ client: click_event, hover_event
+    private val SPIGOT_JSON = VersionedComponentSerializer.forVersion(ChatVersion.V1_21_5)
+
+    private var n = 0
+    private val clicks = Clicks { Key.key("mcmmo-gui", "menu.1/${n++}") }
+    private val words = LocaleTest.englishWords
+
+    private val skills = listOf("Mining", "Fishing", "Salvage").mapIndexed { i, name ->
+        SkillEntry(id = "SKILL$i", name = name, icon = "iron_pickaxe", level = 100 * i, xp = 50, xpToNext = 300, rank = i + 1)
+    }
+
+    private fun adventure(c: Component) = JsonParser.parseString(GsonComponentSerializer.gson().serialize(c))
+
+    private fun assertSame(c: Component) {
+        val gson = GsonComponentSerializer.gson()
+        val back = gson.deserialize(SPIGOT_JSON.toString(Bungee.component(c)))
+        assertEquals(gson.serialize(c), gson.serialize(back))
+        assertEquals(adventure(c), adventure(back))
+    }
+
+    private fun everyComponent(screen: Screen): List<Component> =
+        listOfNotNull(screen.title, screen.exit?.label) + screen.body.map { it.text } + screen.buttons.flatMap { listOfNotNull(it.label, it.tooltip) }
+
+    @Test
+    fun `the overview - sprites, colours, tooltips and translatable words arrive as Adventure wrote them`() {
+        val screen = Screens.overview(Overview(300, 4, skills), words, bedrock = false, clicks)
+        everyComponent(screen).forEach(::assertSame)
+    }
+
+    @Test
+    fun `the leaderboard - heads, clickable tabs and pages arrive as Adventure wrote them`() {
+        val top = (1..10).map { "Player$it" to 1000 - it }
+        val board = Boards.of("MINING", "mcMMO Mining Leaderboard", top, "Me", 50, 42, { UUID.nameUUIDFromBytes(it.toByteArray()) }, page = 1, hasNext = true)
+        val tabs = listOf(Tab(null, "Power level", null), Tab("MINING", "Mining", "iron_pickaxe"), Tab("FISHING", "Fishing", "fishing_rod"))
+        everyComponent(Screens.board(board, tabs, de.devsylum.mcmmogui.menu.Nav.Overview, bedrock = false, clicks)).forEach(::assertSame)
+    }
+
+    @Test
+    fun `a dialog - buttons with their custom clicks, a notice without buttons`() {
+        val screen = Screens.overview(Overview(300, null, skills), words, bedrock = false, clicks)
+        val dialog = assertIs<MultiActionDialog>(Bungee.dialog(screen))
+        assertEquals(screen.columns, dialog.columns())
+        assertEquals(screen.buttons.size, dialog.actions().size)
+        assertEquals(screen.buttons.map { it.key.asString() }, dialog.actions().map { (it.action() as CustomClickAction).id() })
+        assertEquals(screen.exit!!.key.asString(), (dialog.exitAction().action() as CustomClickAction).id())
+        assertEquals(DialogBase.AfterAction.NONE, dialog.base.afterAction())
+        assertEquals(screen.body.map { it.width }, dialog.base.body().map { (it as PlainMessageBody).width() })
+
+        val notice = assertIs<NoticeDialog>(Bungee.dialog(Screen(Component.text("t"), emptyList(), emptyList(), 1, screen.exit)))
+        assertEquals(screen.exit.key.asString(), (notice.action().action() as CustomClickAction).id())
+    }
+
+    @Test
+    fun `« Back is the last action, no exit action - Escape closes the menu, on Bedrock a tap closes the form`() {
+        val page = Screens.overview(Overview(300, null, skills), words, bedrock = false, clicks, of = de.devsylum.mcmmogui.menu.Nav.Player("Notch", de.devsylum.mcmmogui.menu.Nav.Overview))
+        val dialog = assertIs<MultiActionDialog>(Bungee.dialog(page))
+        assertNull(dialog.exitAction())
+        assertEquals(page.buttons.last().key.asString(), (dialog.actions().last().action() as CustomClickAction).id())
+        assertEquals(DialogBase.AfterAction.NONE, dialog.base.afterAction())
+        assertEquals(DialogBase.AfterAction.CLOSE, Bungee.dialog(Screens.forBedrock(page)).base.afterAction())
+    }
+}

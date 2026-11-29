@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# A real server with mcMMO and the plugin; SelfCheck must pass under each of the command's names.
+#
+#   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max [--minecraft X] [--plugin-jar J] [--keep]
+#
+# Versions come from gradle.properties; the canary is the newest stable Paper. Java: 21 below 26.1, 25 from it
+# (JAVA21 / JAVA25, else the setup-java variables, else `java`).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+LANE=paper-max
+MINECRAFT=""
+PLUGIN_JAR=""
+KEEP=false
+CACHE="${MCMMO_GUI_ITTEST_CACHE:-${ROOT}/build/ittest-cache}"
+AGENT="mcmmo-gui-ittest/1 (+https://github.com/minecraft-asylum/mcmmo-gui)"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --lane) LANE="$2"; shift 2 ;;
+    --minecraft) MINECRAFT="$2"; shift 2 ;;
+    --plugin-jar) PLUGIN_JAR="$2"; shift 2 ;;
+    --keep) KEEP=true; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+PLATFORM="${LANE%%-*}"; TIER="${LANE#*-}"
+case "${LANE}" in paper-min|paper-max|paper-canary|spigot-min|spigot-max) ;; *) echo "unknown lane ${LANE}" >&2; exit 2 ;; esac
+
+prop() { sed -n "s/^$1=//p" "${ROOT}/gradle.properties" | tr -d '[:space:]'; }
+json() { python3 -c "import json,sys; d=json.loads(sys.stdin.read(), strict=False); print(eval(sys.argv[1]))" "$1"; }
+VERSIONS="$(prop minecraftVersions)"
+if [[ -z "${MINECRAFT}" ]]; then
+  case "${TIER}" in
+    min) if [[ "${PLATFORM}" == paper ]]; then MINECRAFT="$(prop paperMinVersion)"; else MINECRAFT="${VERSIONS%%,*}"; fi ;;
+    max) MINECRAFT="${VERSIONS##*,}" ;;
+    canary) MINECRAFT="$(curl -fsS -H "User-Agent: ${AGENT}" https://fill.papermc.io/v3/projects/paper | json '[v for vs in d["versions"].values() for v in vs if "-" not in v][0]')" ;;
+  esac
+fi
+major="${MINECRAFT%%.*}"
+if (( major >= 26 )); then JAVA="${JAVA25:-${JAVA_HOME_25_X64:+${JAVA_HOME_25_X64}/bin/java}}"; else JAVA="${JAVA21:-${JAVA_HOME_21_X64:+${JAVA_HOME_21_X64}/bin/java}}"; fi
+JAVA="${JAVA:-java}"
+echo "MCMMO-GUI-TEST lane ${LANE}: ${PLATFORM} ${MINECRAFT}, $("${JAVA}" -version 2>&1 | head -n1)"
+
+mkdir -p "${CACHE}"
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+if [[ "${PLATFORM}" == paper ]]; then
+  build="$(curl -fsS -H "User-Agent: ${AGENT}" "https://fill.papermc.io/v3/projects/paper/versions/${MINECRAFT}/builds/latest")"
+  url="$(json 'd["downloads"]["server:default"]["url"]' <<<"${build}")"
+  want="$(json 'd["downloads"]["server:default"]["checksums"]["sha256"]' <<<"${build}")"
+  SERVER_JAR="${CACHE}/paper-${MINECRAFT}-$(json 'd["id"]' <<<"${build}").jar"
+  [[ -f "${SERVER_JAR}" ]] || curl -fsSL -H "User-Agent: ${AGENT}" -o "${SERVER_JAR}" "${url}"
+  [[ "$(sha "${SERVER_JAR}")" == "${want}" ]] || { echo "Paper jar does not match its SHA-256" >&2; rm -f "${SERVER_JAR}"; exit 20; }
+else
+  number="$(curl -fsS -H "User-Agent: ${AGENT}" "https://hub.spigotmc.org/versions/${MINECRAFT}.json" | json 'd["name"]')"
+  SERVER_JAR="${CACHE}/spigot-${MINECRAFT}-b${number}.jar"
+  if [[ ! -f "${SERVER_JAR}" ]]; then
+    [[ -f "${CACHE}/BuildTools.jar" ]] || curl -fsSL -o "${CACHE}/BuildTools.jar" https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+    git config --global --get user.email >/dev/null 2>&1 || git config --global user.email "ittest@mcmmo-gui.invalid"
+    git config --global --get user.name >/dev/null 2>&1 || git config --global user.name "mcMMO GUI ittest"
+    work="${CACHE}/buildtools-${MINECRAFT}"; rm -rf "${work}"; mkdir -p "${work}"
+    ( cd "${work}" && "${JAVA}" -jar "${CACHE}/BuildTools.jar" --rev "${MINECRAFT}" --compile spigot --output-dir "${work}" ) > "${CACHE}/buildtools-${MINECRAFT}.log" 2>&1 \
+      || { tail -n 30 "${CACHE}/buildtools-${MINECRAFT}.log" >&2; exit 20; }
+    # BuildTools may build a later patch with the same protocol (--rev 1.21.7 gives 1.21.8)
+    built="$(ls "${work}"/spigot-*.jar | head -n1)"
+    [[ "${built}" == */spigot-${MINECRAFT}.jar ]] || echo "MCMMO-GUI-TEST BuildTools built $(basename "${built}") for ${MINECRAFT}"
+    mv "${built}" "${SERVER_JAR}"; rm -rf "${work}"
+  fi
+fi
+
+MCMMO_URL="$(json 'd["mcmmo"]["url"]' < "${ROOT}/scripts/ittest/artifacts.json")"
+MCMMO_SHA="$(json 'd["mcmmo"]["sha256"]' < "${ROOT}/scripts/ittest/artifacts.json")"
+MCMMO_JAR="${CACHE}/$(basename "${MCMMO_URL}")"
+[[ -f "${MCMMO_JAR}" ]] || curl -fsSL -o "${MCMMO_JAR}" "${MCMMO_URL}"
+[[ "$(sha "${MCMMO_JAR}")" == "${MCMMO_SHA}" ]] || { echo "mcMMO jar does not match its SHA-256" >&2; rm -f "${MCMMO_JAR}"; exit 20; }
+
+if [[ -z "${PLUGIN_JAR}" ]]; then
+  "${ROOT}/gradlew" -p "${ROOT}" shadowJar -q
+  PLUGIN_JAR="$(ls -t "${ROOT}"/build/libs/mcMMO-GUI-*.jar | head -n1)"
+fi
+
+RUN="${ROOT}/build/ittest/${LANE}-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "${RUN}/plugins"
+cp "${SERVER_JAR}" "${RUN}/server.jar"
+cp "${MCMMO_JAR}" "${PLUGIN_JAR}" "${RUN}/plugins/"
+echo eula=true > "${RUN}/eula.txt"
+printf '%s\n' online-mode=false server-ip=127.0.0.1 "server-port=$((30000 + RANDOM % 20000))" level-type=minecraft\:flat generate-structures=false \
+  view-distance=3 simulation-distance=3 > "${RUN}/server.properties"
+LOG="${RUN}/server.log"
+
+mkfifo "${RUN}/console"
+( cd "${RUN}" && exec "${JAVA}" -Xms512M -Xmx1G -jar server.jar --nogui < console > "${LOG}" 2>&1 ) &
+SERVER=$!
+exec 3> "${RUN}/console"
+for _ in $(seq 1 300); do
+  grep -q 'Done (' "${LOG}" 2>/dev/null && break
+  kill -0 "${SERVER}" 2>/dev/null || break
+  sleep 2
+done
+LABELS=(skills mcgui mcmmo-gui:skills)
+if grep -q 'Done (' "${LOG}"; then
+  for label in "${LABELS[@]}"; do
+    before="$(grep -c 'mcMMO GUI check:' "${LOG}" || true)"
+    echo "${label} check" >&3
+    for _ in $(seq 1 60); do (( $(grep -c 'mcMMO GUI check:' "${LOG}" || true) > before )) && break; sleep 1; done
+  done
+fi
+echo stop >&3
+exec 3>&-
+for _ in $(seq 1 60); do kill -0 "${SERVER}" 2>/dev/null || break; sleep 1; done
+kill -9 "${SERVER}" 2>/dev/null || true
+
+expected="$( [[ "${PLATFORM}" == paper ]] && echo Paper || echo Spigot )"
+fail=0
+grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${expected}"; fail=1; }
+grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
+results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
+sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
+grep 'failed: ' "${LOG}" || true
+# A name that isn't the menu's answers otherwise (Unknown command), so count the passes
+count=0
+while IFS= read -r result; do
+  [[ "${result}" =~ check:\ ([0-9]+)\ screens\ built\ on\ ${expected},\ 0\ failed ]] && (( BASH_REMATCH[1] > 50 )) && count=$((count + 1))
+done <<<"${results}"
+(( count == ${#LABELS[@]} )) || { echo "FAIL: ${count} of ${#LABELS[@]} checks passed (${LABELS[*]})"; fail=1; }
+if (( fail )); then echo "MCMMO-GUI-TEST FAIL ${LANE} (log: ${LOG})"; exit 10; fi
+echo "MCMMO-GUI-TEST PASS ${LANE}"
+[[ "${KEEP}" == true ]] || rm -rf "${RUN}"

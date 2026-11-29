@@ -1,0 +1,72 @@
+name: Build
+
+# A `v*` tag puts the jar on a draft GitHub release; publishing that release starts the listings (publish-*.yml).
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.repository_owner == 'minecraft-asylum'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The version comes from git describe
+          fetch-depth: 0
+
+      - name: JDK 21 (build) + 25 (tests against the 26.x APIs)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build and test
+        run: ./gradlew build
+
+      - name: Locate the plugin jar
+        id: jar
+        run: |
+          set -euo pipefail
+          jar="$(ls build/libs/mcMMO-GUI-*.jar | head -n1)"
+          echo "path=${jar}" >> "${GITHUB_OUTPUT}"
+          echo "name=$(basename "${jar}")" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload the jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.jar.outputs.name }}
+          path: ${{ steps.jar.outputs.path }}
+          retention-days: 14
+
+      - name: Create or update the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          case "${{ steps.jar.outputs.name }}" in
+            "mcMMO-GUI-${tag#v}.jar") ;;
+            *) echo "The jar is ${{ steps.jar.outputs.name }}, not mcMMO-GUI-${tag#v}.jar: is the tag on this commit?" >&2; exit 1 ;;
+          esac
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            gh release upload "${tag}" "${{ steps.jar.outputs.path }}" --clobber
+          else
+            prerelease=""; [[ "${tag}" == *-* ]] && prerelease="--prerelease"
+            gh release create "${tag}" "${{ steps.jar.outputs.path }}" --draft --verify-tag --generate-notes --title "${tag#v}" ${prerelease}
+          fi
+          echo "Draft release: $(gh release view "${tag}" --json url --jq .url)" >> "${GITHUB_STEP_SUMMARY}"
+

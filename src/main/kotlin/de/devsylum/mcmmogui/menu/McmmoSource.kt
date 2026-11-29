@@ -1,0 +1,420 @@
+package de.devsylum.mcmmogui.menu
+
+import com.gmail.nossr50.commands.skills.SkillCommand
+import com.gmail.nossr50.api.ExperienceAPI
+import com.gmail.nossr50.datatypes.player.McMMOPlayer
+import com.gmail.nossr50.datatypes.player.PlayerProfile
+import com.gmail.nossr50.datatypes.skills.PrimarySkillType
+import com.gmail.nossr50.datatypes.skills.SubSkillType
+import com.gmail.nossr50.listeners.InteractionManager
+import com.gmail.nossr50.locale.LocaleLoader
+import com.gmail.nossr50.mcMMO
+import com.gmail.nossr50.util.Permissions
+import com.gmail.nossr50.util.commands.CommandUtils
+import com.gmail.nossr50.util.player.UserManager
+import com.gmail.nossr50.util.skills.RankUtils
+import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.text.Guide
+import de.devsylum.mcmmogui.text.Legacy
+import de.devsylum.mcmmogui.text.Sprites
+import de.devsylum.mcmmogui.text.Texts
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+import org.bukkit.entity.Player
+import java.text.Collator
+import java.util.Locale
+import java.util.logging.Logger
+
+/**
+ * The only class that talks to mcMMO. Main thread, except [readRanks], [readPage] and [readProfile], which ask the
+ * database and must run off it.
+ */
+class McmmoSource(private val logger: Logger) {
+
+    private val tools: SkillTools get() = mcMMO.p.skillTools
+
+    private val icons: Icons
+        get() = optional("anvil icons", Icons()) {
+            Icons(
+                repairAnvil = mcMMO.p.generalConfig.repairAnvilMaterial?.name,
+                salvageAnvil = mcMMO.p.generalConfig.salvageAnvilMaterial?.name,
+            )
+        }
+
+    /** Null until mcMMO has loaded the profile, which it does async on join. */
+    fun profile(player: Player): McMMOPlayer? = UserManager.getPlayer(player)
+
+    fun pendingLoad(): String = text("Profile.PendingLoad")
+
+    fun words(): Words = Words.read { LocaleLoader.getString(it) }
+
+    fun noConsole(): String = text("Commands.NoConsole")
+
+    /**
+     * [player] and [mmo] are null for a player read from the database: then every skill and ability counts as theirs,
+     * as /inspect lists an offline player's, and there are no stats or cooldown.
+     */
+    class Subject(val name: String, val profile: PlayerProfile, val player: Player?, val mmo: McMMOPlayer?)
+
+    fun own(player: Player, mmo: McMMOPlayer) = Subject(player.name, mmo.profile, player, mmo)
+
+    fun overview(subject: Subject, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): Overview {
+        val skills = PrimarySkillType.entries
+            .filter(::hasCommand)
+            .map { entry(subject, it, ranks) }
+            .sortedWith(compareBy(COLLATOR) { it.name })
+        // As InspectCommand sums it: online only the skills the player may use, offline all
+        val power = subject.player?.let(ExperienceAPI::getPowerLevel) ?: SkillTools.NON_CHILD_SKILLS.sumOf { subject.profile.getSkillLevel(it) }
+        return Overview(
+            power = power,
+            powerRank = ranks?.get(null)?.takeIf { it > 0 },
+            skills = skills,
+            player = player,
+        )
+    }
+
+    fun entry(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?): SkillEntry {
+        val profile = subject.profile
+        val child = SkillTools.isChildSkill(skill)
+        val cap = ExperienceAPI.getLevelCap(skill.name)
+        val level = profile.getSkillLevel(skill)
+        return SkillEntry(
+            id = skill.name,
+            name = name(skill),
+            icon = icons.of(skill),
+            level = level,
+            xp = if (child) 0 else profile.getSkillXpLevel(skill),
+            xpToNext = if (child || (cap in 1..level)) 0 else profile.getXpToLevel(skill),
+            child = child,
+            parents = if (child) tools.getChildSkillParents(skill).map { name(it) to profile.getSkillLevel(it) } else emptyList(),
+            xpGain = text(if (child) "Commands.XPGain.Child" else "Commands.XPGain." + capitalized(skill)),
+            enabled = subject.player?.hasPermission(Nodes.skill(skill)) ?: true,
+            rank = if (child) null else ranks?.get(skill)?.takeIf { it > 0 },
+        )
+    }
+
+    fun name(skill: PrimarySkillType): String = Legacy.strip(tools.getLocalizedSkillName(skill))
+
+    /** As /mctop reads a skill: English, the locale's name, or the enum name. */
+    fun match(name: String): PrimarySkillType? =
+        PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name)
+
+    fun page(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): SkillPage =
+        SkillPage(
+            skill = entry(subject, skill, ranks),
+            abilities = abilities(subject, skill),
+            abilitiesHeader = text("Effects.SubSkills.Overhaul"),
+            statsHeader = text("Commands.Stats.Self.Overhaul"),
+            stats = stats(subject, skill),
+            cooldown = cooldown(subject, skill),
+            guideSections = guideSections(skill).size,
+            hiddenName = hiddenName(),
+            player = player,
+        )
+
+    fun hiddenName(): String = LocaleLoader.getString("JSON.Hover.Mystery")
+        .takeUnless(Legacy::missing)?.let { Legacy.strip(it).trim() }?.ifEmpty { null } ?: Screens.HIDDEN
+
+    /** The selection /<skill> lists (TextComponentFactory.appendSubSkillTextComponents). */
+    fun abilities(subject: Subject, skill: PrimarySkillType): List<Ability> {
+        val player = subject.player
+        val level = subject.profile.getSkillLevel(skill)
+        fun enabled(sub: SubSkillType) = player == null || Permissions.isSubSkillEnabled(player, sub)
+        val abilities = mutableListOf<Ability>()
+        for (sub in SubSkillType.entries) {
+            if (sub.parentSkill != skill || !enabled(sub) || InteractionManager.hasSubSkill(sub)) continue
+            abilities += ability(sub.localeName, sub.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
+        }
+        // Sub-skills mcMMO built as classes (Acrobatics' Roll) are not in SubSkillType's list above
+        for (sub in InteractionManager.getSubSkillList()) {
+            if (sub.primarySkill != skill || !enabled(sub.subSkillType)) continue
+            abilities += ability(sub.niceName, sub.subSkillType.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
+        }
+        return abilities
+    }
+
+    /** The rank as RankUtils.getRank counts it, which needs the player online. */
+    private fun ability(name: String, description: String, ranks: Int, level: Int, levelOf: (Int) -> Int): Ability {
+        // No ranks: unlocked from the start, and the rank config has no unlock level to ask for
+        if (ranks <= 0) return Ability(Legacy.strip(name), clean(description), -1, 0, 0, null)
+        val rank = (ranks downTo 1).firstOrNull { level >= levelOf(it) } ?: 0
+        return Ability(
+            name = Legacy.strip(name),
+            description = clean(description),
+            rank = rank,
+            maxRank = ranks,
+            unlockLevel = levelOf(1),
+            nextLevel = if (rank in 1 until ranks) levelOf(rank + 1) else null,
+        )
+    }
+
+    private fun clean(text: String): String =
+        if (Legacy.missing(text)) "" else text.split('\n').joinToString(" ") { Legacy.strip(it).trim() }.trim()
+
+    /**
+     * mcMMO computes a skill's stat lines only inside its skill command (the protected SkillCommand.statsDisplay), so
+     * they are read from the command's executor by reflection.
+     */
+    fun stats(subject: Subject, skill: PrimarySkillType): List<String> {
+        val player = subject.player ?: return emptyList()
+        val mmo = subject.mmo ?: return emptyList()
+        if (statsBroken) return emptyList()
+        return try {
+            val command = mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor as? SkillCommand
+                ?: return emptyList()
+            val level = mmo.getSkillLevel(skill).toFloat()
+            val lucky = player.hasPermission(Nodes.lucky(skill))
+            // What PerksUtils.handleActivationPerks checks: any of the longer super ability perks
+            val endurance = Nodes.ENDURANCE.any(player::hasPermission)
+            Reflection.mmoPlayer.set(command, mmo)
+            Reflection.permissionsCheck.invoke(command, player)
+            Reflection.dataCalculations.invoke(command, player, level)
+            @Suppress("UNCHECKED_CAST")
+            (Reflection.statsDisplay.invoke(command, player, level, endurance, lucky) as List<String>)
+        } catch (e: Exception) {
+            statsBroken = true
+            logger.warning("Could not read mcMMO's stat lines; skill pages go without them: $e")
+            emptyList()
+        } catch (e: LinkageError) {
+            statsBroken = true
+            logger.warning("Could not read mcMMO's stat lines; skill pages go without them: $e")
+            emptyList()
+        }
+    }
+
+    @Volatile
+    private var statsBroken = false
+
+    private object Reflection {
+        private val type = SkillCommand::class.java
+        val mmoPlayer = type.getDeclaredField("mmoPlayer").apply { isAccessible = true }
+        val permissionsCheck = type.getDeclaredMethod("permissionsCheck", Player::class.java).apply { isAccessible = true }
+        val dataCalculations = type.getDeclaredMethod("dataCalculations", Player::class.java, Float::class.javaPrimitiveType).apply { isAccessible = true }
+        val statsDisplay = type.getDeclaredMethod(
+            "statsDisplay", Player::class.java, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+    }
+
+    fun cooldown(subject: Subject, skill: PrimarySkillType): String? = optional("cooldowns", null) {
+        cooldownLine(subject, skill)
+    }
+
+    private fun cooldownLine(subject: Subject, skill: PrimarySkillType): String? {
+        val player = subject.player ?: return null
+        val mmo = subject.mmo ?: return null
+        val ability = tools.getSuperAbility(skill) ?: return null
+        if (!ability.getPermissions(player) || !tools.isSuperAbilityUnlocked(skill, player)) return null
+        val seconds = mmo.calculateTimeRemaining(ability)
+        val line = if (seconds <= 0) text("Commands.Cooldowns.Row.Y", ability.localizedName)
+        else text("Commands.Cooldowns.Row.N", ability.localizedName, seconds)
+        return line.trim()
+    }
+
+    /** As SkillGuideCommand reads them: up to the first missing one. */
+    fun guideSections(skill: PrimarySkillType): List<String> {
+        val sections = mutableListOf<String>()
+        for (i in 0 until MAX_GUIDE_SECTIONS) {
+            val section = LocaleLoader.getString("Guides." + capitalized(skill) + ".Section." + i)
+            if (section.startsWith("!")) break
+            sections += section
+        }
+        return sections
+    }
+
+    fun guide(skill: PrimarySkillType): GuidePage? {
+        val sections = guideSections(skill).ifEmpty { return null }
+        return GuidePage(
+            skillId = skill.name,
+            title = Screens.guideTitle(name(skill)),
+            blocks = sections.flatMap { Guide.blocks(it) },
+        )
+    }
+
+    fun tabs(): List<Tab> = listOf(Tab(null, Screens.POWER_LEVEL, null, boardTitle(null))) + SkillTools.NON_CHILD_SKILLS
+        .filter(::hasCommand)
+        .map { Tab(it.name, name(it), icons.of(it), boardTitle(it)) }
+        .sortedWith(compareBy(COLLATOR) { it.label })
+
+    fun boardTitle(skill: PrimarySkillType?): String = Screens.boardTitle(skill?.let(::name))
+
+    fun mayRead(player: Player, skill: PrimarySkillType?): Boolean = skill == null || player.hasPermission(Nodes.mctop(skill))
+
+    /**
+     * Whether there is a next page is asked as a page of size one: MySQL and the flat file both count a page's offset
+     * as (page - 1) × size.
+     */
+    fun readPage(skill: PrimarySkillType?, page: Int, size: Int): BoardPage {
+        val db = mcMMO.getDatabaseManager()
+        val rows = db.readLeaderboard(skill, page, size).map { it.playerName() to it.value() }
+        val more = rows.size == size && db.readLeaderboard(skill, page * size + 1, 1).isNotEmpty()
+        return BoardPage(rows, more)
+    }
+
+    data class BoardPage(val rows: List<Pair<String, Int>>, val hasNext: Boolean)
+
+    /** The power level under null. */
+    fun readRanks(name: String): Map<PrimarySkillType?, Int> = mcMMO.getDatabaseManager().readRank(name)
+
+    /** [player] null: the viewer's own. */
+    fun ranks(player: String?, places: Map<PrimarySkillType?, Int>): Ranks {
+        val unranked = text("Commands.mcrank.Unranked")
+        return Ranks(
+            title = Screens.ranksTitle(player),
+            lines = tabs().map { tab ->
+                val place = places[tab.skillId?.let(PrimarySkillType::valueOf)]?.takeIf { it > 0 }?.let(Screens::place) ?: unranked
+                tab.label + Screens.SEPARATOR + place
+            },
+        )
+    }
+
+    fun doesNotExist(): String = text("Commands.DoesNotExist")
+
+    data class Lookup(val name: String, val decision: Peek.Decision, val online: McMMOPlayer?)
+
+    /** As /inspect checks it; online means mcMMO has the player with their data loaded. */
+    fun lookup(viewer: Player, typed: String): Lookup {
+        val matched = matchedName(typed)
+        val mmo = UserManager.getOfflinePlayer(matched)
+        val target = mmo?.player
+        val facts = Peek.Facts(
+            inspect = mcMMO.p.getCommand(INSPECT)?.testPermissionSilent(viewer) == true,
+            inspectFar = viewer.hasPermission(Nodes.INSPECT_FAR),
+            inspectHidden = viewer.hasPermission(Nodes.INSPECT_HIDDEN),
+            placeholder = isPlaceholder(matched),
+            online = target != null,
+            seen = target == null || viewer.canSee(target),
+            near = target != null && isNear(viewer, target),
+        )
+        return Lookup(target?.name ?: matched, Peek.decide(facts), mmo)
+    }
+
+    fun refusalMessage(why: Peek.Refusal): Component = chat(
+        when (why) {
+            Peek.Refusal.NO_PERMISSION -> "mcMMO.NoPermission"
+            Peek.Refusal.DOES_NOT_EXIST -> "Commands.DoesNotExist"
+            Peek.Refusal.OFFLINE -> "Inspect.Offline"
+            Peek.Refusal.TOO_FAR -> "Inspect.TooFar"
+        },
+    )
+
+    fun notLoadedMessage(): Component = chat("Commands.NotLoaded")
+
+    private fun chat(key: String): Component = LegacyComponentSerializer.legacySection().deserialize(LocaleLoader.getString(key))
+
+    /** Not loaded when the database has none. */
+    fun readProfile(name: String): PlayerProfile = mcMMO.getDatabaseManager().loadPlayerProfile(name)
+
+    fun ownValue(mmo: McMMOPlayer, skill: PrimarySkillType?): Int = if (skill == null) mmo.powerLevel else mmo.getSkillLevel(skill)
+
+    private fun hasCommand(skill: PrimarySkillType): Boolean {
+        // mcMMO 2.3 runs a Spears command on 1.21.6–1.21.10 too, where no spear exists to level it with
+        if (skill.name == "SPEARS" && org.bukkit.Material.getMaterial("IRON_SPEAR") == null) return false
+        return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor != null
+    }
+
+    private fun text(key: String, vararg args: Any): String = Legacy.strip(LocaleLoader.getString(key, *args)).trim()
+
+    /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys. */
+    private fun capitalized(skill: PrimarySkillType): String =
+        skill.toString().lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
+
+    fun matchedName(typed: String): String = optional("name matching", typed) { CommandUtils.getMatchedPlayerName(typed) }
+
+    /** As Misc.isNear. */
+    fun isNear(viewer: Player, other: Player): Boolean {
+        if (viewer.world != other.world) return false
+        val distance = optional("inspect distance", DEFAULT_INSPECT_DISTANCE) { mcMMO.p.generalConfig.inspectDistance }
+        return viewer.location.distanceSquared(other.location) < distance * distance
+    }
+
+    /** mcMMO's name for players who lost theirs to someone else. */
+    fun isPlaceholder(name: String): Boolean = PLACEHOLDER_NAMES.any { it.equals(name, ignoreCase = true) }
+
+    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** For what only decorates a screen: [fallback] if a change in mcMMO broke [read], logged once per [what]. */
+    private fun <T> optional(what: String, fallback: T, read: () -> T): T = try {
+        read()
+    } catch (e: Exception) {
+        if (broken.add(what)) logger.warning("Could not read mcMMO's $what, going without: $e")
+        fallback
+    } catch (e: LinkageError) {
+        if (broken.add(what)) logger.warning("Could not read mcMMO's $what, going without: $e")
+        fallback
+    }
+
+    companion object {
+        private const val INSPECT = "inspect"
+        private const val MAX_GUIDE_SECTIONS = 10
+        private const val DEFAULT_INSPECT_DISTANCE = 30.0
+
+        private val PLACEHOLDER_NAMES = listOf("_INVALID_OLD_USERNAME_", "_INVALID_OLD_USERNAME_'")
+
+        private val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
+    }
+}
+
+/** mcMMO's documented permission nodes, stable where its Permissions class's methods are not. */
+object Nodes {
+    const val INSPECT_FAR = "mcmmo.commands.inspect.far"
+    const val INSPECT_HIDDEN = "mcmmo.commands.inspect.hidden"
+    const val MCRANK_OTHERS = "mcmmo.commands.mcrank.others"
+    const val MCRANK_FAR = "mcmmo.commands.mcrank.others.far"
+
+    /** PerksUtils.handleActivationPerks */
+    val ENDURANCE = listOf("twelveseconds", "eightseconds", "fourseconds").map { "mcmmo.perks.activationtime.$it" }
+
+    private fun id(skill: PrimarySkillType) = skill.toString().lowercase(Locale.ENGLISH)
+
+    fun skill(skill: PrimarySkillType) = "mcmmo.skills." + id(skill)
+
+    fun mctop(skill: PrimarySkillType) = "mcmmo.commands.mctop." + id(skill)
+
+    fun lucky(skill: PrimarySkillType) = "mcmmo.perks.lucky." + id(skill)
+}
+
+/**
+ * Repair and Salvage show the block their anvil is made of in mcMMO's config. Keyed by name, so a skill a later mcMMO
+ * adds gets [DEFAULT] instead of breaking.
+ */
+class Icons(repairAnvil: String? = null, salvageAnvil: String? = null) {
+
+    private val repair = drawable(repairAnvil) ?: REPAIR_DEFAULT
+    private val salvage = drawable(salvageAnvil) ?: SALVAGE_DEFAULT
+
+    private fun drawable(item: String?): String? = item?.lowercase()?.takeIf { Sprites.of(it) != null }
+
+    fun of(skill: PrimarySkillType): String = of(skill.name)
+
+    fun of(id: String): String = when (id) {
+        "REPAIR" -> repair
+        "SALVAGE" -> salvage
+        else -> ITEMS[id] ?: DEFAULT
+    }
+
+    companion object {
+        const val REPAIR_DEFAULT = "iron_block"
+        const val SALVAGE_DEFAULT = "gold_block"
+        const val DEFAULT = "experience_bottle"
+
+        private val ITEMS = mapOf(
+            "ACROBATICS" to "feather",
+            "ALCHEMY" to "brewing_stand",
+            "ARCHERY" to "bow",
+            "AXES" to "iron_axe",
+            "CROSSBOWS" to "crossbow",
+            "EXCAVATION" to "iron_shovel",
+            "FISHING" to "fishing_rod",
+            "HERBALISM" to "wheat",
+            "MACES" to "mace",
+            "MINING" to "iron_pickaxe",
+            "SMELTING" to "furnace",
+            "SPEARS" to "iron_spear",
+            "SWORDS" to "iron_sword",
+            "TAMING" to "bone",
+            "TRIDENTS" to "trident",
+            "UNARMED" to "leather",
+            "WOODCUTTING" to "copper_axe",
+        )
+    }
+}

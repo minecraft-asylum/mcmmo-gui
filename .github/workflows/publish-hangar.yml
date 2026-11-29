@@ -1,0 +1,91 @@
+name: Publish to Hangar
+
+# A published GitHub release goes to Hangar (Paper's listing), with the release's own jar. Needs HANGAR_API_TOKEN.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to publish, e.g. v1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  hangar:
+    if: github.repository_owner == 'minecraft-asylum' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Is Hangar's token there?
+        id: token
+        env:
+          TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
+        run: |
+          if [ -n "${TOKEN}" ]; then echo "present=true" >> "${GITHUB_OUTPUT}"
+          else echo "present=false" >> "${GITHUB_OUTPUT}"; echo "No HANGAR_API_TOKEN secret yet: nothing published to Hangar." >> "${GITHUB_STEP_SUMMARY}"; fi
+
+      - name: Release metadata
+        if: steps.token.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p .release-assets
+          gh release view "${TAG}" --json tagName,name,body,isPrerelease > .release-assets/release.json
+          python3 - <<'EOF'
+          import json, os
+          from pathlib import Path
+          release = json.loads(Path(".release-assets/release.json").read_text(encoding="utf-8"))
+          if release.get("isPrerelease"):
+              raise SystemExit(f"{release['tagName']} is a prerelease")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"RELEASE_TAG={release['tagName']}\n")
+              env.write(f"RELEASE_VERSION={release['tagName'].removeprefix('v')}\n")
+              env.write(f"RELEASE_TITLE={release.get('name') or release['tagName']}\n")
+          Path(".release-assets/release-body.md").write_text((release.get("body") or "") + "\n", encoding="utf-8")
+          EOF
+
+      - name: Download the release's jar
+        if: steps.token.outputs.present == 'true'
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "${RELEASE_TAG}" --pattern "mcMMO-GUI-${RELEASE_VERSION}.jar" --dir .release-assets
+          echo "jar=.release-assets/mcMMO-GUI-${RELEASE_VERSION}.jar" >> "${GITHUB_OUTPUT}"
+
+      - name: JDK 25 + 21
+        if: steps.token.outputs.present == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - name: Setup Gradle
+        if: steps.token.outputs.present == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Publish
+        if: steps.token.outputs.present == 'true'
+        env:
+          HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
+          RELEASE_JAR: ${{ steps.asset.outputs.jar }}
+        run: |
+          set -euo pipefail
+          export RELEASE_CHANGELOG="$(printf '# %s\n\n' "${RELEASE_TITLE}"; cat .release-assets/release-body.md)"
+          ./gradlew publishPluginPublicationToHangar --stacktrace
+          echo "Published ${RELEASE_TAG} to Hangar." >> "${GITHUB_STEP_SUMMARY}"

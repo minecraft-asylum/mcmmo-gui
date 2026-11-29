@@ -1,0 +1,129 @@
+package de.devsylum.mcmmogui.menu
+
+import de.devsylum.mcmmogui.text.Texts
+import de.devsylum.mcmmogui.text.Guide
+import de.devsylum.mcmmogui.text.LabelWidth
+import de.devsylum.mcmmogui.text.Legacy
+import java.util.Properties
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** Against the locales mcMMO 2.3.002 ships: German (General.Locale: de_DE), whose words are longest, and English. */
+class LocaleTest {
+
+    @kotlin.test.BeforeTest
+    fun german() {
+        Texts.current = Texts.load(java.util.Locale.GERMANY)
+    }
+
+    @kotlin.test.AfterTest
+    fun english() {
+        Texts.current = Texts.load(java.util.Locale.US)
+    }
+
+    companion object {
+        private fun locale(name: String): Properties = Properties().apply {
+            checkNotNull(LocaleTest::class.java.getResourceAsStream("/com/gmail/nossr50/locale/locale_$name.properties")) { "mcMMO's locale_$name is not on the test classpath" }
+                .reader(Charsets.UTF_8).use { load(it) }
+        }
+
+        private val de = locale("de")
+        private val en = locale("en_US")
+
+        /** What LocaleLoader makes of a line: & codes as § codes; a key the German locale lacks from en_US, as LocaleLoader. */
+        fun get(key: String): String? = (de.getProperty(key) ?: en.getProperty(key))?.let(::codes)
+
+        private fun codes(line: String) = line.replace(Regex("&([0-9a-fk-orA-FK-OR])"), "§$1")
+
+        val germanWords: Words by lazy { Words.read { checkNotNull(get(it)) { it } } }
+
+        val englishWords: Words by lazy { Words.read { checkNotNull(en.getProperty(it)?.let(::codes)) { it } } }
+    }
+
+    private val skills = listOf(
+        "Acrobatics", "Alchemy", "Archery", "Axes", "Crossbows", "Excavation", "Fishing", "Herbalism", "Maces", "Mining",
+        "Repair", "Salvage", "Smelting", "Spears", "Swords", "Taming", "Tridents", "Unarmed", "Woodcutting",
+    )
+
+    @Test
+    fun `every guide section reads as paragraphs without colour codes`() {
+        var sections = 0
+        for (skill in skills) {
+            for (i in 0 until 10) {
+                val section = get("Guides.$skill.Section.$i") ?: break
+                sections++
+                val blocks = Guide.blocks(section)
+                assertTrue(blocks.isNotEmpty(), "$skill $i")
+                assertTrue(blocks.none { '§' in it.text || it.text.isBlank() }, "$skill $i: $blocks")
+            }
+        }
+        assertTrue(sections > 50, "only $sections sections")
+    }
+
+    @Test
+    fun `every German skill name fits a grid button with a four-digit level`() {
+        for (skill in skills) {
+            val name = Legacy.strip(get("Overhaul.Name.$skill") ?: continue)
+            assertTrue(LabelWidth.fits(LabelWidth.of("$name 1.000"), Screens.GRID_BUTTON_WIDTH), "$name: ${LabelWidth.of("$name 1.000")} px")
+        }
+    }
+
+    @Test
+    fun `the places of a player come out clean`() {
+        assertTrue(Legacy.strip(get("Commands.mcrank.Unranked")!!).trim() == "Ohne Rang")
+        assertTrue(Legacy.strip(get("Commands.DoesNotExist")!!).trim() == "Spieler in Datenbank nicht vorhanden!")
+    }
+
+    @Test
+    fun `mcMMO's refusals come out clean`() {
+        fun clean(key: String, arg: String = "Notch") = Legacy.strip(get(key)!!.replace("{0}", arg)).trim()
+        assertTrue(clean("Inspect.Offline") == "Du hast nicht die Rechte um Offline-Spieler zu inspizieren!")
+        assertTrue(clean("Inspect.TooFar") == "Du bist zu weit entfernt um den Spieler zu inspizieren!")
+        assertTrue(clean("mcMMO.NoPermission") == "Unzureichende Berechtigungen.")
+        assertTrue(clean("Commands.NotLoaded") == "Spielerprofil wurde noch nicht geladen.")
+    }
+
+    @Test
+    fun `mcMMO's name for a locked ability is the hidden placeholder`() {
+        assertTrue(Legacy.strip(get("JSON.Hover.Mystery")!!).trim() == Screens.HIDDEN)
+    }
+
+    @Test
+    fun `the frame's words come out clean, in German and in English`() {
+        fun check(words: Words, expected: List<String>) = kotlin.test.assertEquals(
+            expected,
+            listOf(
+                words.noPermission, words.wiki, words.rank(2, 5), words.nextRank(250), words.levelRequirement(350),
+            ),
+        )
+        check(
+            germanWords,
+            listOf(
+                "Unzureichende Berechtigungen.", "Lese über diesen Skill im Wiki!", "Rang: 2/5", "Nächstes Upgrade bei Level 250",
+                "Level-Voraussetzung: 350",
+            ),
+        )
+        check(
+            englishWords,
+            listOf(
+                "Insufficient permissions.", "View this skill on the wiki!", "Rank: 2/5", "Next upgrade at level 250",
+                "Level Requirement: 350",
+            ),
+        )
+    }
+
+    @Test
+    fun `the leaderboard and guide buttons fit with their icon`() {
+        for (locale in listOf(java.util.Locale.GERMANY, java.util.Locale.US)) {
+            Texts.current = Texts.load(locale)
+            for (label in listOf(Screens.LEADERBOARD, Screens.GUIDE)) {
+                assertTrue(LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(label + Screens.MORE), Screens.GRID_BUTTON_WIDTH), label)
+            }
+        }
+    }
+
+    @Test
+    fun `mcMMO's console refusal comes out clean`() {
+        assertTrue(Legacy.strip(get("Commands.NoConsole")!!).trim() == "Dieser Befehl kann nicht aus der Konsole verwendet werden.")
+    }
+}
