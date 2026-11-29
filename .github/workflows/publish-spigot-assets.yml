@@ -1,0 +1,77 @@
+name: Spigot release assets
+
+# SpigotMC has no upload API: for the manual post, a published release leaves the jar, a title and the notes as
+# BBCode in one artifact.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to publish, e.g. v1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  spigot_assets:
+    if: github.repository_owner == 'minecraft-asylum' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p .release-assets
+          gh release view "${TAG}" --json tagName,name,body,isPrerelease > .release-assets/release.json
+          python3 - <<'EOF'
+          import json, os
+          from pathlib import Path
+          release = json.loads(Path(".release-assets/release.json").read_text(encoding="utf-8"))
+          if release.get("isPrerelease"):
+              raise SystemExit(f"{release['tagName']} is a prerelease")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"RELEASE_TAG={release['tagName']}\n")
+              env.write(f"RELEASE_VERSION={release['tagName'].removeprefix('v')}\n")
+              env.write(f"RELEASE_TITLE={release.get('name') or release['tagName']}\n")
+          Path(".release-assets/release-body.md").write_text((release.get("body") or "") + "\n", encoding="utf-8")
+          EOF
+
+      - name: Download the release's jar
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "${RELEASE_TAG}" --pattern "mcMMO-GUI-${RELEASE_VERSION}.jar" --dir .release-assets
+          echo "jar=.release-assets/mcMMO-GUI-${RELEASE_VERSION}.jar" >> "${GITHUB_OUTPUT}"
+
+      - name: Render title and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api markdown --method POST -f text="$(cat .release-assets/release-body.md)" -f mode=gfm -f context="${GITHUB_REPOSITORY}" > .release-assets/release-body.html
+          python3 .github/scripts/render_spigot_release_assets.py --html .release-assets/release-body.html --title "${RELEASE_TITLE}" \
+            --version "${RELEASE_VERSION}" --title-output .release-assets/spigot-release-title.txt --notes-output .release-assets/spigot-release-notes.txt
+
+      - name: Upload for the SpigotMC post
+        uses: actions/upload-artifact@v7
+        with:
+          name: spigot-release-${{ env.RELEASE_VERSION }}
+          path: |
+            ${{ steps.asset.outputs.jar }}
+            .release-assets/spigot-release-title.txt
+            .release-assets/spigot-release-notes.txt
+          if-no-files-found: error

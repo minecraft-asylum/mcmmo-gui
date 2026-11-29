@@ -1,0 +1,71 @@
+package de.devsylum.mcmmogui
+
+import com.gmail.nossr50.commands.skills.SkillCommand
+import com.gmail.nossr50.datatypes.skills.PrimarySkillType
+import com.gmail.nossr50.mcMMO
+import com.gmail.nossr50.util.player.UserManager
+import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.Nodes
+import de.devsylum.mcmmogui.menu.SkillMenu
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerCommandPreprocessEvent
+import org.bukkit.plugin.Plugin
+import java.util.Locale
+
+/**
+ * Opens a screen for mcMMO's player commands ([Redirect] says which). Only what a player types reaches this event:
+ * the console, command blocks and other plugins' `performCommand` go straight to mcMMO.
+ *
+ * HIGHEST, after mcMMO's own listener (LOW), which turns a localized skill command into the English one, so only the
+ * English names need matching.
+ */
+class CommandRedirect(
+    private val plugin: Plugin,
+    private val menu: SkillMenu,
+    private val source: McmmoSource,
+) : Listener {
+
+    private val skills = object : Redirect.Skills {
+        override fun ofCommand(command: String): String? = PrimarySkillType.entries
+            .firstOrNull { it.toString().lowercase(Locale.ENGLISH) == command }
+            // Spears below 1.21.11: the command is in mcMMO's plugin.yml, but nothing runs it
+            ?.takeIf { mcMMO.p.getCommand(command)?.executor is SkillCommand }?.name
+
+        override fun match(name: String): String? = source.match(name)?.name
+        override fun isChild(id: String): Boolean = SkillTools.isChildSkill(PrimarySkillType.valueOf(id))
+        override fun hasGuide(id: String): Boolean = source.guideSections(PrimarySkillType.valueOf(id)).isNotEmpty()
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onCommand(event: PlayerCommandPreprocessEvent) {
+        val player = event.player
+        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }) { true } ?: return
+        event.isCancelled = true
+        val open = Runnable { if (player.isOnline) menu.open(player, hit.nav) }
+        if (Bukkit.isPrimaryThread()) open.run() else Bukkit.getScheduler().runTask(plugin, open)
+    }
+
+    /** McRankCommand's checks, in its order; null where it would refuse. Vanished players are not refused, as by mcMMO. */
+    private fun others(player: Player, name: String): String? {
+        if (!player.hasPermission(Nodes.MCRANK_OTHERS)) return null
+        val matched = source.matchedName(name)
+        if (source.isPlaceholder(matched)) return null
+        val target = UserManager.getOfflinePlayer(matched)?.player ?: return matched
+        if (!player.hasPermission(Nodes.MCRANK_FAR) && !source.isNear(player, target)) return null
+        return target.name
+    }
+
+    private fun mcmmoCommand(label: String): String? {
+        // The command map resolves aliases and namespaced labels
+        val command = Bukkit.getPluginCommand(label) ?: return null
+        if (command.plugin !== mcMMO.p) return null
+        return command.name.lowercase(Locale.ENGLISH)
+    }
+
+    private fun mayRun(player: Player, name: String): Boolean = mcMMO.p.getCommand(name)?.testPermissionSilent(player) == true
+}

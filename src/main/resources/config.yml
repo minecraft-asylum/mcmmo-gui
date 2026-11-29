@@ -1,0 +1,23 @@
+# mcMMO GUI. Changes take effect at the next restart.
+
+# The language of the plugin's own few texts. auto: the one mcMMO runs (General.Locale). Or one of: en_US, cs_CZ, cy,
+# da, de, es, fi, fr, hu_HU, it, ja_JP, ko, lt_LT, nl, pl, pt_BR, ru, sv, th_TH, zh_CN, zh_TW.
+# To change single texts, put their lines into plugins/mcMMO-GUI/locale_override.properties; the English
+# reference: https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties
+locale: auto
+
+# Whether /mcstats, /mcmmo, /mctop, /mcrank, /inspect <player>, /<skill> and /<skill> ? open the menu.
+# false: they answer in chat, and only /skills opens it.
+redirect-mcmmo-commands: true
+
+# Item icons before the skill names. Bedrock players and Minecraft below 1.21.9 never get them.
+icons: true
+
+updates:
+  # Ask Modrinth for new versions at startup and every 12 hours, and tell the console and players with
+  # mcmmo-gui.update when they join.
+  check: true
+  # Download a new release of the running major version into plugins/update, checked against Modrinth's SHA-512.
+  auto-update: false
+  # How long a version must have been out before it is downloaded, so a bad release can be pulled first.
+  auto-update-delay: 3d

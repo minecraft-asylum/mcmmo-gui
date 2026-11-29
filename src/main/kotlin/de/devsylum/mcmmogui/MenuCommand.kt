@@ -1,0 +1,90 @@
+package de.devsylum.mcmmogui
+
+import com.gmail.nossr50.datatypes.skills.PrimarySkillType
+import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.Nav
+import de.devsylum.mcmmogui.menu.SkillMenu
+import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.text.Texts
+import de.devsylum.mcmmogui.update.UpdateChecker
+import net.kyori.adventure.text.Component.text
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
+import org.bukkit.command.Command
+import org.bukkit.command.CommandExecutor
+import org.bukkit.command.CommandSender
+import org.bukkit.command.TabCompleter
+import org.bukkit.entity.Player
+import java.util.Locale
+
+/** From the console, `check` runs [SelfCheck]; `update`, from the console or with [UpdateChecker.PERMISSION], stages an update. */
+class MenuCommand(
+    private val menu: SkillMenu,
+    private val source: McmmoSource,
+    private val platform: Platform,
+    private val updates: UpdateChecker,
+) : CommandExecutor, TabCompleter {
+
+    override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
+        if (isUpdate(sender, args)) {
+            updates.stageNow(sender.name) { platform.send(sender, text(it)) }
+            return true
+        }
+        val player = sender as? Player ?: run {
+            if (args.singleOrNull().equals(SelfCheck.ARGUMENT, ignoreCase = true)) {
+                SelfCheck(source, platform).run { platform.send(sender, text(it)) }
+            } else {
+                platform.send(sender, text(source.noConsole(), NamedTextColor.RED))
+            }
+            return true
+        }
+        menu.open(player, target(args))
+        return true
+    }
+
+    /** For anyone else, as for a player named "update", it is a player's name. */
+    private fun isUpdate(sender: CommandSender, args: Array<out String>) =
+        args.size == 1 && args[0].equals(UpdateChecker.ARGUMENT, ignoreCase = true) && sender.hasPermission(UpdateChecker.PERMISSION)
+
+    /** A skill's name and `top` win over a player's name. */
+    private fun target(args: Array<out String>): Nav {
+        val first = args.firstOrNull() ?: return Nav.Overview
+        if (first.equals(TOP, ignoreCase = true)) {
+            val skill = args.getOrNull(1)?.let(source::match)?.takeUnless { SkillTools.isChildSkill(it) }
+            return Nav.Top(skill?.name, Nav.Overview)
+        }
+        source.match(first)?.let { return Nav.Skill(it.name) }
+        return if (args.size == 1) Nav.Player(first, Nav.Overview) else Nav.Overview
+    }
+
+    override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String> {
+        if (!sender.hasPermission(PERMISSION)) return emptyList()
+        val locale = Texts.current.locale
+        val boards by lazy { source.tabs().mapNotNull { tab -> tab.skillId?.let { tab.label.lowercase(locale) } } }
+        return when (args.size) {
+            0, 1 -> {
+                val typed = args.firstOrNull()?.lowercase(locale) ?: ""
+                val admin = if (sender.hasPermission(UpdateChecker.PERMISSION)) listOf(UpdateChecker.ARGUMENT) else emptyList()
+                (listOf(TOP) + allNames(locale) + admin).filter { it.startsWith(typed) } +
+                    players(sender).filter { it.lowercase(locale).startsWith(typed) }
+            }
+            2 -> if (args[0].equals(TOP, ignoreCase = true)) boards.filter { it.startsWith(args[1].lowercase(locale)) } else emptyList()
+            else -> emptyList()
+        }
+    }
+
+    private fun players(sender: CommandSender): List<String> {
+        val viewer = sender as? Player ?: return emptyList()
+        return Bukkit.getOnlinePlayers().filter { it != viewer && viewer.canSee(it) }.map { it.name }
+    }
+
+    private fun allNames(locale: Locale): List<String> = PrimarySkillType.entries.map { source.name(it).lowercase(locale) }
+
+    companion object {
+        /** plugin.yml's command; build.gradle.kts declares it with the same name. */
+        const val NAME = "skills"
+        const val PERMISSION = "mcmmo-gui.command"
+        private const val TOP = "top"
+    }
+}

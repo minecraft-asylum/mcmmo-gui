@@ -1,0 +1,275 @@
+package de.devsylum.mcmmogui.menu
+
+import com.gmail.nossr50.datatypes.player.McMMOPlayer
+import com.gmail.nossr50.datatypes.player.PlayerProfile
+import com.gmail.nossr50.datatypes.skills.PrimarySkillType
+import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.platform.Bedrock
+import de.devsylum.mcmmogui.platform.Platform
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.Component.text
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.plugin.Plugin
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Opens the screens and answers their clicks. Whatever comes from mcMMO's database is read off the main thread and
+ * kept for [CACHE_MILLIS], whoever looks.
+ */
+class SkillMenu(
+    private val plugin: Plugin,
+    private val source: McmmoSource,
+    private val platform: Platform,
+    private val icons: Boolean = true,
+) : Listener {
+
+    private val gate = ClickGate<Nav>()
+    // For Nav.Again
+    private val last = ConcurrentHashMap<UUID, Nav>()
+    // The caches are keyed by lower-case name
+    private val places = ConcurrentHashMap<String, Cached<Map<PrimarySkillType?, Int>>>()
+    private val profiles = ConcurrentHashMap<String, Cached<PlayerProfile>>()
+    // "MINING/3", "power/1"
+    private val boards = ConcurrentHashMap<String, Cached<McmmoSource.BoardPage>>()
+
+    private data class Cached<T>(val at: Long, val value: T) {
+        fun fresh(now: Long) = now - at < CACHE_MILLIS
+    }
+
+    /** Main thread. */
+    fun open(player: Player, nav: Nav) {
+        if (nav == Nav.Close) return close(player)
+        val target = if (nav == Nav.Again) last[player.uniqueId] ?: Nav.Overview else nav
+        val mmo = source.profile(player)
+        if (mmo == null) {
+            close(player)
+            platform.send(player, text(source.pendingLoad()))
+            return
+        }
+        val bedrock = isBedrock(player)
+        val own = source.own(player, mmo)
+        val words = source.words()
+        when (target) {
+            Nav.Overview -> withRanks(player) { places ->
+                show(player, target) { Screens.overview(source.overview(own, places), words, bedrock, it, icons) }
+            }
+            is Nav.Skill -> {
+                val skill = skill(target.id) ?: return open(player, target.of ?: Nav.Overview)
+                val of = target.of
+                if (of == null) {
+                    withRanks(player) { places ->
+                        show(player, target) { Screens.skill(source.page(own, skill, places), words, bedrock, it, icons) }
+                    }
+                } else other(player, of, Nav.Skill(target.id)) { other, places, self ->
+                    show(player, target) { Screens.skill(source.page(other.data, skill, places, other.name), words, bedrock, it, icons, self) }
+                }
+            }
+            is Nav.Guide -> {
+                val skill = skill(target.id) ?: return open(player, Nav.Overview)
+                val guide = source.guide(skill) ?: return open(player, target.back)
+                show(player, target) { Screens.guide(guide, words, bedrock, it, target.back) }
+            }
+            is Nav.Top -> {
+                val skill = target.id?.let { skill(it) ?: return open(player, Nav.Top(null, target.back)) }
+                if (skill != null && SkillTools.isChildSkill(skill)) return open(player, Nav.Skill(skill.name))
+                board(player, mmo, skill, target, bedrock, words)
+            }
+            is Nav.Ranks -> {
+                // /mcrank's rules were asked when it was typed (CommandRedirect), the only way here
+                val name = target.name ?: player.name
+                withPlaces(listOf(name)) { known ->
+                    val places = known[key(name)]
+                    val ranks = source.ranks(target.name?.takeUnless { it.equals(player.name, ignoreCase = true) }, places ?: emptyMap())
+                    show(player, target) { Screens.ranks(ranks, it, if (places == null) Screens.NOT_LOADED_RANKS else null) }
+                }
+            }
+            is Nav.Player -> other(player, target, Nav.Overview) { other, places, self ->
+                show(player, target) { Screens.overview(source.overview(other.data, places, other.name), words, bedrock, it, icons, self) }
+            }
+            Nav.Close, Nav.Again -> close(player)
+        }
+    }
+
+    private class Other(val data: McmmoSource.Subject) {
+        val name: String get() = data.name
+    }
+
+    /**
+     * Whether the viewer may see the player is decided anew on every open, a click back included: distance, vanish
+     * and permissions may have changed. Where /inspect would refuse, the menu closes and its refusal goes to the chat.
+     */
+    private fun other(player: Player, target: Nav.Player, own: Nav, then: (Other, Map<PrimarySkillType?, Int>?, Nav.Player) -> Unit) {
+        val lookup = source.lookup(player, target.name)
+        if (lookup.name.equals(player.name, ignoreCase = true)) return open(player, own)
+        val shown = when (val decision = lookup.decision) {
+            is Peek.Decision.Refused -> return refuse(player, source.refusalMessage(decision.why))
+            is Peek.Decision.Shown -> decision
+        }
+        val self = Nav.Player(lookup.name, target.back)
+        withPlaces(listOf(lookup.name)) { known ->
+            val places = known[key(lookup.name)]
+            val live = lookup.online?.takeIf { shown.live }
+            if (live != null) {
+                val online = live.player
+                return@withPlaces then(Other(McmmoSource.Subject(online.name, live.profile, online, live)), places, self)
+            }
+            withProfile(lookup.name) { stored ->
+                when {
+                    stored == null -> refuse(player, text(Screens.NOT_LOADED_LEVELS, NamedTextColor.RED))
+                    !stored.isLoaded -> refuse(player, source.notLoadedMessage())
+                    else -> then(Other(McmmoSource.Subject(lookup.name, stored, null, null)), places, self)
+                }
+            }
+        }
+    }
+
+    private fun refuse(player: Player, message: Component) {
+        if (!player.isOnline) return
+        close(player)
+        platform.send(player, message)
+    }
+
+    /** Null when the database didn't answer. */
+    private fun withProfile(name: String, then: (PlayerProfile?) -> Unit) {
+        val now = System.currentTimeMillis()
+        if (profiles.size > PRUNE_AT) profiles.values.removeIf { !it.fresh(now) }
+        profiles[key(name)]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
+        async(
+            read = { source.readProfile(name).also { profiles[key(name)] = Cached(System.currentTimeMillis(), it) } },
+            then = then,
+        )
+    }
+
+    private fun board(player: Player, mmo: McMMOPlayer, skill: PrimarySkillType?, target: Nav.Top, bedrock: Boolean, words: Words) {
+        val title = source.boardTitle(skill)
+        val tabs = source.tabs()
+        if (!source.mayRead(player, skill)) {
+            show(player, target) {
+                Screens.board(Board(skill?.name, title, emptyList(), null), tabs, target.back, bedrock, it, words.noPermission)
+            }
+            return
+        }
+        val mark = target.mark
+        withPlaces(listOfNotNull(player.name, mark)) { known ->
+            val own = known[key(player.name)]
+            val marked = mark?.let { known[key(it)] }
+            val markRank = marked?.get(skill)?.takeIf { it > 0 }
+            val page = (target.page ?: markRank?.let(Boards::pageOf) ?: 1).coerceIn(1, Boards.MAX_PAGE)
+            val markNotice = when {
+                mark == null || target.page != null || markRank != null || marked == null -> null
+                marked.isEmpty() -> source.doesNotExist()
+                else -> Screens.noPlace(mark)
+            }
+            withBoard(skill, page) { top ->
+                val board = Boards.of(
+                    skill?.name, title, top?.rows ?: emptyList(), player.name, source.ownValue(mmo, skill), own?.get(skill),
+                    platform::cachedUuid, page, top?.hasNext ?: false, mark, markNotice,
+                )
+                show(player, target) { Screens.board(board, tabs, target.back, bedrock, it, if (top == null) Screens.NOT_LOADED else null) }
+            }
+        }
+    }
+
+    /** closeDialog() alone can leave the screen the dialog came from open. */
+    fun close(player: Player) {
+        platform.closeDialog(player)
+        player.closeInventory()
+    }
+
+    private fun show(player: Player, nav: Nav, build: (Clicks) -> Screen) {
+        if (!player.isOnline) return
+        val shown = gate.show(player.uniqueId)
+        val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else it }
+        last[player.uniqueId] = nav
+        platform.show(player, screen)
+    }
+
+    /** Null when the database didn't answer. */
+    private fun withRanks(player: Player, then: (Map<PrimarySkillType?, Int>?) -> Unit) =
+        withPlaces(listOf(player.name)) { then(it[key(player.name)]) }
+
+    /** Keyed by [key]; null for a name the database didn't answer for. */
+    private fun withPlaces(names: List<String>, then: (Map<String, Map<PrimarySkillType?, Int>?>) -> Unit) {
+        val now = System.currentTimeMillis()
+        if (places.size > PRUNE_AT) places.values.removeIf { !it.fresh(now) }
+        val known = HashMap<String, Map<PrimarySkillType?, Int>?>()
+        val missing = ArrayList<String>()
+        for (name in names.distinctBy(::key)) {
+            val hit = places[key(name)]?.takeIf { it.fresh(now) }
+            if (hit != null) known[key(name)] = hit.value else missing += name
+        }
+        if (missing.isEmpty()) return then(known)
+        async(
+            read = {
+                missing.associate { name ->
+                    key(name) to try {
+                        source.readRanks(name).also { places[key(name)] = Cached(System.currentTimeMillis(), it) }
+                    } catch (e: Exception) {
+                        plugin.logger.warning("mcMMO's database did not answer (places of $name): $e")
+                        null
+                    }
+                }
+            },
+            then = { read -> then(known + (read ?: emptyMap())) },
+        )
+    }
+
+    /** Null when the database didn't answer. */
+    private fun withBoard(skill: PrimarySkillType?, page: Int, then: (McmmoSource.BoardPage?) -> Unit) {
+        val key = (skill?.name ?: POWER) + "/" + page
+        val now = System.currentTimeMillis()
+        if (boards.size > PRUNE_AT) boards.values.removeIf { !it.fresh(now) }
+        boards[key]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
+        async(
+            read = { source.readPage(skill, page, Boards.SIZE).also { boards[key] = Cached(System.currentTimeMillis(), it) } },
+            then = then,
+        )
+    }
+
+    private fun <T> async(read: () -> T, then: (T?) -> Unit) {
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable {
+            val value = try {
+                read()
+            } catch (e: Exception) {
+                plugin.logger.warning("mcMMO's database did not answer: $e")
+                null
+            }
+            Bukkit.getScheduler().runTask(plugin, Runnable { then(value) })
+        })
+    }
+
+    fun onClick(player: Player, key: Key) {
+        if (key.namespace() != ClickGate.NAMESPACE) return
+        val nav = gate.accept(player.uniqueId, key) ?: return
+        // The event may arrive off the main thread
+        val handle = Runnable { if (player.isOnline) open(player, nav) }
+        if (Bukkit.isPrimaryThread()) handle.run() else Bukkit.getScheduler().runTask(plugin, handle)
+    }
+
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        val id = event.player.uniqueId
+        gate.forget(id)
+        last.remove(id)
+    }
+
+    private fun skill(id: String): PrimarySkillType? = PrimarySkillType.entries.firstOrNull { it.name == id }
+
+    companion object {
+        const val CACHE_MILLIS = 60_000L
+        private const val POWER = "power"
+        private const val PRUNE_AT = 500
+
+        private fun key(name: String) = name.lowercase(Locale.ROOT)
+
+        fun isBedrock(player: Player): Boolean = Bedrock.isBedrock(player.uniqueId)
+    }
+}

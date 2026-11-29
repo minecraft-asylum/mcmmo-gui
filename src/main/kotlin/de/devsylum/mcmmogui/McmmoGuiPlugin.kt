@@ -1,0 +1,121 @@
+package de.devsylum.mcmmogui
+
+import com.gmail.nossr50.locale.LocaleLoader
+import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.Screens
+import de.devsylum.mcmmogui.menu.SkillMenu
+import de.devsylum.mcmmogui.platform.Features
+import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.text.Texts
+import de.devsylum.mcmmogui.update.UpdateChecker
+import org.bstats.bukkit.Metrics
+import org.bstats.charts.SimplePie
+import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
+import java.time.Duration
+import java.util.Locale
+
+class McmmoGuiPlugin : JavaPlugin() {
+
+    lateinit var platform: Platform
+        private set
+    lateinit var source: McmmoSource
+        private set
+    lateinit var command: MenuCommand
+        private set
+    var redirecting = false
+        private set
+
+    override fun onEnable() {
+        platform = Platform.detect(logger) ?: run {
+            logger.severe("This server has no dialogs: mcMMO GUI needs Paper 1.21.7+ or Spigot 1.21.6+. Disabling.")
+            server.pluginManager.disablePlugin(this)
+            return
+        }
+        saveDefaultConfig()
+        config.options().copyDefaults(true)
+        saveConfig()
+
+        Texts.current = loadTexts()
+        Screens.features = Features.ofServer()
+        val mcmmo = server.pluginManager.getPlugin("mcMMO")?.description?.version ?: "?"
+        if (!McmmoVersion.supported(mcmmo)) {
+            logger.warning("mcMMO $mcmmo is older than ${McmmoVersion.MINIMUM}, which mcMMO GUI needs; some screens may not open.")
+        }
+        logger.info(
+            "${platform.name} ${UpdateChecker.minecraftVersion(server.bukkitVersion)}, mcMMO $mcmmo, texts: ${Texts.current.resolved}" +
+                (if (Screens.features.objects) "" else ", without icons and heads (Minecraft 1.21.9+ draws them)"),
+        )
+
+        source = McmmoSource(logger)
+        val menu = SkillMenu(this, source, platform, icons = config.getBoolean(ICONS, true))
+        server.pluginManager.registerEvents(menu, this)
+        platform.listenClicks(this, menu::onClick)
+        redirecting = config.getBoolean(REDIRECT, true)
+        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source), this)
+
+        val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
+        val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
+        command = MenuCommand(menu, source, platform, updates)
+        val own = checkNotNull(getCommand(MenuCommand.NAME)) { "plugin.yml has no /${MenuCommand.NAME}" }
+        own.setExecutor(command)
+        own.tabCompleter = command
+        own.description = Texts.current.get("command.description")
+        // Bukkit leaves a name to the plugin that registered it as its own command first
+        val names = listOf(own.name) + declaredAliases()
+        val taken = names.filter { server.getPluginCommand(it) !== own }
+        if (taken.isNotEmpty()) {
+            val open = (names - taken.toSet()).map { "/$it" } + "/${name.lowercase(Locale.ROOT)}:${own.name}"
+            logger.info("Another plugin has /${taken.joinToString(", /")}; ${open.joinToString(", ")} open the menu.")
+        }
+
+        // /skills update asks Modrinth either way
+        if (config.getBoolean(UPDATES_CHECK, true)) updates.start()
+        metrics(mcmmo)
+    }
+
+    /** As plugin.yml lists them: Bukkit drops an alias another plugin has from the command's own list. */
+    private fun declaredAliases(): List<String> = when (val aliases = description.commands[MenuCommand.NAME]?.get("aliases")) {
+        is List<*> -> aliases.map { it.toString().lowercase(Locale.ROOT) }
+        is String -> listOf(aliases.lowercase(Locale.ROOT))
+        else -> emptyList()
+    }
+
+    private fun loadTexts(): Texts {
+        val setting = config.getString(LOCALE, AUTO)?.trim().orEmpty()
+        val locale = if (setting.isEmpty() || setting.equals(AUTO, ignoreCase = true)) {
+            runCatching { LocaleLoader.getCurrentLocale() }.getOrNull() ?: Locale.US
+        } else Texts.parse(setting)
+        return Texts.load(locale, File(dataFolder, Texts.OVERRIDE))
+    }
+
+    private fun metrics(mcmmo: String) {
+        val metrics = Metrics(this, BSTATS_ID)
+        metrics.addCustomChart(SimplePie("language") { Texts.current.resolved })
+        metrics.addCustomChart(SimplePie("mcmmo_version") { mcmmo })
+    }
+
+    companion object {
+        const val BSTATS_ID = 35736
+
+        const val LOCALE = "locale"
+        const val AUTO = "auto"
+        const val REDIRECT = "redirect-mcmmo-commands"
+        const val ICONS = "icons"
+        const val UPDATES_CHECK = "updates.check"
+        const val UPDATES_AUTO = "updates.auto-update"
+        const val UPDATES_DELAY = "updates.auto-update-delay"
+    }
+}
+
+/** 2.3.000 has the /inspect rules Peek follows. */
+object McmmoVersion {
+    const val MINIMUM = "2.3.000"
+
+    fun supported(version: String): Boolean {
+        val numbers = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(version)?.groupValues?.drop(1)?.map { it.toInt() } ?: return true
+        val minimum = MINIMUM.split('.').map { it.toInt() }
+        for (i in 0 until 3) if (numbers[i] != minimum[i]) return numbers[i] > minimum[i]
+        return true
+    }
+}

@@ -1,0 +1,98 @@
+name: Live-server tests
+
+# Pushes and PRs run the oldest and newest supported Paper and Spigot; the nightly run only the newest Paper.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Lane to run
+        required: true
+        type: choice
+        default: all
+        options: [ all, paper-min, paper-max, spigot-min, spigot-max, paper-canary ]
+      minecraft_version:
+        description: Optional Minecraft version instead of the lane's
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  select-lanes:
+    if: github.repository_owner == 'minecraft-asylum'
+    runs-on: ubuntu-24.04
+    outputs:
+      lanes: ${{ steps.select.outputs.lanes }}
+    steps:
+      - id: select
+        env:
+          LANE: ${{ inputs.lane }}
+        run: |
+          case "${{ github.event_name }}" in
+            schedule) lanes='["paper-canary"]' ;;
+            workflow_dispatch)
+              if [[ "${LANE}" == all ]]; then lanes='["paper-min","paper-max","spigot-min","spigot-max","paper-canary"]'
+              else lanes="[\"${LANE}\"]"; fi ;;
+            *) lanes='["paper-min","paper-max","spigot-min","spigot-max"]' ;;
+          esac
+          echo "lanes=${lanes}" >> "${GITHUB_OUTPUT}"
+
+  live-server:
+    needs: select-lanes
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.select-lanes.outputs.lanes) }}
+    runs-on: ubuntu-24.04
+    # A cold Spigot BuildTools compile takes most of it
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: JDK 21 + 25 (servers below 26.1 run on 21, from 26.1 on 25)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache server jars and BuildTools
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/ittest-cache
+            ~/.m2/repository
+          key: ittest-${{ matrix.lane }}-${{ hashFiles('gradle.properties', 'scripts/ittest/artifacts.json') }}
+          restore-keys: ittest-${{ matrix.lane }}-
+
+      - name: Run ${{ matrix.lane }}
+        env:
+          MINECRAFT: ${{ inputs.minecraft_version }}
+        run: |
+          args=(--lane "${{ matrix.lane }}" --keep)
+          [[ -n "${MINECRAFT}" ]] && args+=(--minecraft "${MINECRAFT}")
+          scripts/ittest/run "${args[@]}"
+
+      - name: Server logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ittest-${{ matrix.lane }}
+          path: build/ittest/*/server.log
+          if-no-files-found: warn
