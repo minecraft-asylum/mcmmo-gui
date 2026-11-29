@@ -161,12 +161,10 @@ bukkit {
     version = project.version.toString()
     // The plugin checks for dialogs itself (Platform)
     apiVersion = "1.21"
-    description = "Native in-game menus for mcMMO: skills, guides, leaderboards and player stats, on Java and Bedrock."
+    description = "In-game menus for mcMMO: skills, abilities, guides and leaderboards in a proper window instead of chat."
     authors = listOf("minoneer")
     website = "https://modrinth.com/plugin/mcmmo-gui"
     depend = listOf("mcMMO")
-    // AuraSkills and EcoSkills enable first, so they keep their /skills whatever the load order
-    softDepend = listOf("floodgate", "Geyser-Spigot", "AuraSkills", "EcoSkills")
     commands {
         // MenuCommand.NAME
         register("skills") {
@@ -211,9 +209,6 @@ modrinth {
     loaders = listOf("paper", "purpur", "spigot")
     detectLoaders = false
     changelog = releaseChangelog
-    dependencies {
-        required.project("mcmmo")
-    }
 }
 if (releaseJar != null) tasks.named("modrinth") { setDependsOn(emptyList<Any>()) }
 
@@ -230,7 +225,7 @@ hangarPublish {
                 // Paper's dialog API starts at 1.21.7
                 platformVersions = minecraftVersions.dropWhile { it != paperMinVersion }
                 dependencies {
-                    url("mcMMO", "https://modrinth.com/plugin/mcmmo") { required = true }
+                    url("mcMMO", "https://mcmmo.org") { required = true }
                 }
             }
         }

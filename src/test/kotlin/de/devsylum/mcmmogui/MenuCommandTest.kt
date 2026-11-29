@@ -49,14 +49,14 @@ class MenuCommandTest {
     @Test
     fun `another plugin's own skills command keeps it, mcgui and the namespace still work`() {
         val map = map()
-        // AuraSkills enables first (plugin.yml soft-depends on it)
-        val auraSkills = Named("skills", listOf("sk", "skill"))
-        map.register("auraskills", auraSkills)
+        // Another plugin registered /skills first
+        val other = Named("skills", listOf("sk", "skill"))
+        map.register("otherplugin", other)
         val menu = menu()
         map.register("mcmmo-gui", menu)
 
-        assertSame(auraSkills, map.getCommand("skills"))
-        assertSame(auraSkills, map.getCommand("skill"))
+        assertSame(other, map.getCommand("skills"))
+        assertSame(other, map.getCommand("skill"))
         for (label in listOf("mcgui", "mcmmo-gui:skills", "mcmmo-gui:mcgui", "mcmmo-gui:skill")) {
             assertSame(menu, map.getCommand(label), label)
         }

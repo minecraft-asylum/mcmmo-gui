@@ -61,7 +61,7 @@ class McmmoGuiPlugin : JavaPlugin() {
         own.setExecutor(command)
         own.tabCompleter = command
         own.description = Texts.current.get("command.description")
-        // Bukkit leaves a name to the plugin that registered it as its own command first (AuraSkills' /skills)
+        // Bukkit leaves a name to the plugin that registered it as its own command first
         val names = listOf(own.name) + declaredAliases()
         val taken = names.filter { server.getPluginCommand(it) !== own }
         if (taken.isNotEmpty()) {
