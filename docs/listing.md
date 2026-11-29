@@ -3,7 +3,7 @@
 Kept in step with README.md.
 
 Title: **mcMMO GUI**
-Summary: In-game menus for mcMMO. Browse skills, abilities, guides and leaderboards in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition.
+Summary: In-game menus for mcMMO. Browse skills, abilities, guides and leaderboards in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition. Free and open-source.
 
 ---
 
@@ -21,6 +21,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - **mcMMO's content.** Skill and ability names, guides and stats come from mcMMO's locale, including custom overrides.
 - **21 languages.** Available in every language mcMMO supports, and automatically uses your server's mcMMO language. Single texts can be changed in `plugins/mcMMO-GUI/locale_override.properties` ([English reference](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)).
 - **Bedrock Edition support.** Players get the same screens as native forms (via Geyser).
+- **Free.** The plugin is completely free and open-source under GPLv3.
 
 ![Detailed information about the mcMMO Mining skill with sub-skills, level and stats](https://cdn.modrinth.com/data/cS7NoTsV/images/2271c3a88d90a4cfe4f0f957315f7d4df3318331.png)
 
