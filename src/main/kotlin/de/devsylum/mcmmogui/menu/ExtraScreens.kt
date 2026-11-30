@@ -280,11 +280,15 @@ object Extras {
         return Component.textOfChildren(*listOfNotNull(sprite, sprite?.let { text(" ") }, name, rank).toTypedArray())
     }
 
-    /** "Your rank · Next upgrade at level 500", "Level 420 · More from level 500", or the level the first comes at. */
-    internal fun where(page: TreasurePage, words: Words): Component {
+    /**
+     * "Next upgrade at level 500" (the rank is in the title; none at the top rank), "Level 420 · More from level 500",
+     * or the level the first comes at.
+     */
+    internal fun where(page: TreasurePage, words: Words): Component? {
         page.unlockLevel?.let { return text(words.levelRequirement(it), SOFT) }
-        val start = if (page.kind.byRank) t("menu.treasures.your-rank") else Screens.level(page.level)
-        val next = page.nextLevel?.let { if (page.kind.byRank) words.nextRank(it) else t("menu.treasures.more-from", Format.number(it)) }
+        if (page.kind.byRank) return page.nextLevel?.let { text(words.nextRank(it), SOFT) }
+        val next = page.nextLevel?.let { t("menu.treasures.more-from", Format.number(it)) }
+        val start = Screens.level(page.level)
         return if (next == null) text(start) else Component.textOfChildren(text(start), text(SEPARATOR + next, SOFT))
     }
 

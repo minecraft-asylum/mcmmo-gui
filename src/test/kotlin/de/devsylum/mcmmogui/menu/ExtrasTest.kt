@@ -118,7 +118,7 @@ class ExtrasTest {
         assertEquals("Schatz-Jäger · Rang: 3/8", plain(screen.title).trim())
         assertEquals(1, objects(screen.title).size)
         val lines = body(screen).split("\n")
-        assertEquals("Dein Rang · Nächstes Upgrade bei Level 500", lines[0])
+        assertEquals("Nächstes Upgrade bei Level 500", lines[0])
         assertEquals("Ein Schatz in 7,25 % deiner Fänge (etwa 1\u00A0von\u00A014)", lines[1])
         // A rarity without items is left out, of the rows and the total
         assertEquals(
@@ -226,8 +226,8 @@ class ExtrasTest {
     @Test
     fun `treasures - below rank 1 the first rank, with the level it comes at, and no next upgrade at the last`() {
         val below = fishing.copy(rank = 1, unlockLevel = 10)
-        assertEquals("Level-Voraussetzung: 10", plain(Extras.where(below, words)))
-        assertEquals("Dein Rang", plain(Extras.where(fishing.copy(rank = 8, nextLevel = null), words)))
+        assertEquals("Level-Voraussetzung: 10", plain(Extras.where(below, words)!!))
+        assertEquals(null, Extras.where(fishing.copy(rank = 8, nextLevel = null), words))
     }
 
     private val archaeology = TreasurePage(
