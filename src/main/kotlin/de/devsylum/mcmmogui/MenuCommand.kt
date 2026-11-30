@@ -1,6 +1,6 @@
 package de.devsylum.mcmmogui
 
-import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.SkillMenu
@@ -50,7 +50,7 @@ class MenuCommand(
     private fun target(args: Array<out String>): Nav {
         val first = args.firstOrNull() ?: return Nav.Overview
         if (first.equals(TOP, ignoreCase = true)) {
-            val skill = args.getOrNull(1)?.let(source::match)?.takeUnless { SkillTools.isChildSkill(it) }
+            val skill = args.getOrNull(1)?.let(source::match)?.takeUnless(McmmoSkills::isChild)
             return Nav.Top(skill?.name, Nav.Overview)
         }
         source.match(first)?.let { return Nav.Skill(it.name) }

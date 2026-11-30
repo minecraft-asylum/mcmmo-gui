@@ -2,6 +2,8 @@ package de.devsylum.mcmmogui.menu
 
 import com.gmail.nossr50.commands.skills.SkillCommand
 import com.gmail.nossr50.api.ExperienceAPI
+import com.gmail.nossr50.api.SkillAPI
+import com.gmail.nossr50.api.exceptions.McMMOPlayerNotFoundException
 import com.gmail.nossr50.datatypes.player.McMMOPlayer
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
@@ -29,6 +31,9 @@ import java.util.logging.Logger
 /**
  * The only class that talks to mcMMO. Main thread, except [readRanks], [readPage] and [readProfile], which ask the
  * database and must run off it.
+ *
+ * Through mcMMO's API (ExperienceAPI, SkillAPI) where it covers the read. The rest has none: profiles read from the
+ * database, leaderboards and places, skill and sub-skill names, ranks, stat lines, cooldowns and locale texts.
  */
 class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
@@ -70,7 +75,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             .map { entry(subject, it, ranks) }
             .sortedWith(compareBy(COLLATOR) { it.name })
         // As InspectCommand sums it: online only the skills the player may use, offline all
-        val power = subject.player?.let(ExperienceAPI::getPowerLevel) ?: SkillTools.NON_CHILD_SKILLS.sumOf { subject.profile.getSkillLevel(it) }
+        val power = subject.player?.let(ExperienceAPI::getPowerLevel) ?: McmmoSkills.nonChild.sumOf { subject.profile.getSkillLevel(it) }
         return Overview(
             power = power,
             powerRank = ranks?.get(null)?.takeIf { it > 0 },
@@ -81,7 +86,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     fun entry(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?): SkillEntry {
         val profile = subject.profile
-        val child = SkillTools.isChildSkill(skill)
+        val child = McmmoSkills.isChild(skill)
         val cap = ExperienceAPI.getLevelCap(skill.name)
         val level = profile.getSkillLevel(skill)
         return SkillEntry(
@@ -264,7 +269,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
         )
     }
 
-    fun tabs(): List<Tab> = listOf(Tab(null, Screens.POWER_LEVEL, null, boardTitle(null))) + SkillTools.NON_CHILD_SKILLS
+    fun tabs(): List<Tab> = listOf(Tab(null, Screens.POWER_LEVEL, null, boardTitle(null))) + McmmoSkills.nonChild
         .filter(::hasCommand)
         .map { Tab(it.name, name(it), icons.of(it), boardTitle(it)) }
         .sortedWith(compareBy(COLLATOR) { it.label })
@@ -338,7 +343,12 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     /** Not loaded when the database has none. */
     fun readProfile(name: String): PlayerProfile = mcMMO.getDatabaseManager().loadPlayerProfile(name)
 
-    fun ownValue(mmo: McMMOPlayer, skill: PrimarySkillType?): Int = if (skill == null) mmo.powerLevel else mmo.getSkillLevel(skill)
+    /** 0 once mcMMO no longer has [player]'s data (they left while the board loaded), which shows no own row. */
+    fun ownValue(player: Player, skill: PrimarySkillType?): Int = try {
+        if (skill == null) ExperienceAPI.getPowerLevel(player) else ExperienceAPI.getLevel(player, skill)
+    } catch (_: McMMOPlayerNotFoundException) {
+        0
+    }
 
     /**
      * Whether mcMMO runs [skill] here: it gives the command of each skill it runs a SkillCommand, and skips the others,
@@ -392,6 +402,14 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
         private val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
     }
+}
+
+/** mcMMO's skill lists, from its SkillAPI (enum names, in enum order). */
+object McmmoSkills {
+    val nonChild: List<PrimarySkillType> by lazy { SkillAPI.getNonChildSkills().map(PrimarySkillType::valueOf) }
+    private val children: Set<PrimarySkillType> by lazy { SkillAPI.getChildSkills().mapTo(HashSet(), PrimarySkillType::valueOf) }
+
+    fun isChild(skill: PrimarySkillType): Boolean = skill in children
 }
 
 /** mcMMO's documented permission nodes, stable where its Permissions class's methods are not. */

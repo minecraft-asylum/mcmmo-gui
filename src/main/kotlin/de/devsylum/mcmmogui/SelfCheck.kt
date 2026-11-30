@@ -2,9 +2,9 @@ package de.devsylum.mcmmogui
 
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
-import com.gmail.nossr50.util.skills.SkillTools
 import de.devsylum.mcmmogui.menu.Boards
 import de.devsylum.mcmmogui.menu.ClickGate
+import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.Screen
@@ -45,7 +45,7 @@ class SelfCheck(private val source: McmmoSource, private val platform: Platform)
                 }
             }
             for (tab in tabs) {
-                val skill = tab.skillId?.let(PrimarySkillType::valueOf)?.takeUnless(SkillTools::isChildSkill)
+                val skill = tab.skillId?.let(PrimarySkillType::valueOf)?.takeUnless(McmmoSkills::isChild)
                 if (tab.skillId != null && skill == null) continue
                 screen("${tab.skillId ?: "power level"} leaderboard") {
                     val page = source.readPage(skill, 1, Boards.SIZE)
