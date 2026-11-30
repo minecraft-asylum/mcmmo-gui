@@ -73,4 +73,16 @@ class MenuCommandTest {
         assertSame(menu, map.getCommand("skills"))
         assertSame(other, map.getCommand("other:skills"))
     }
+
+    @Test
+    fun `treasures, settings and boosts are keywords, English and before any name, Back where the menu would go`() {
+        assertEquals(
+            de.devsylum.mcmmogui.menu.Nav.Treasures(de.devsylum.mcmmogui.menu.TreasureKind.FISHING, de.devsylum.mcmmogui.menu.Nav.Skill("FISHING")),
+            MenuCommand.keyword("Treasures"),
+        )
+        assertEquals(de.devsylum.mcmmogui.menu.Nav.Preferences(de.devsylum.mcmmogui.menu.Nav.Overview), MenuCommand.keyword("settings"))
+        assertEquals(de.devsylum.mcmmogui.menu.Nav.Boosts(de.devsylum.mcmmogui.menu.Nav.Overview), MenuCommand.keyword("BOOSTS"))
+        assertEquals(null, MenuCommand.keyword("einstellungen"))
+        assertEquals(listOf("treasures", "settings", "boosts"), MenuCommand.KEYWORDS)
+    }
 }

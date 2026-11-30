@@ -5,7 +5,14 @@ import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import de.devsylum.mcmmogui.menu.Boards
 import de.devsylum.mcmmogui.menu.ClickGate
 import de.devsylum.mcmmogui.menu.McmmoSkills
+import de.devsylum.mcmmogui.menu.Action
+import de.devsylum.mcmmogui.menu.Boosts
+import de.devsylum.mcmmogui.menu.Clicks
+import de.devsylum.mcmmogui.menu.Extras
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.Switches
+import de.devsylum.mcmmogui.menu.Words
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.Screen
 import de.devsylum.mcmmogui.menu.Screens
@@ -16,7 +23,7 @@ import java.util.UUID
  * Builds every screen for a made-up player, as Java and as Bedrock, into the platform's dialog, and says what fails.
  * Asks mcMMO's database on the main thread, a few reads.
  */
-class SelfCheck(private val source: McmmoSource, private val platform: Platform) {
+class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras, private val platform: Platform) {
 
     private var screens = 0
     private val failures = mutableListOf<String>()
@@ -54,8 +61,35 @@ class SelfCheck(private val source: McmmoSource, private val platform: Platform)
                 }
             }
             screen("places") { Screens.ranks(source.ranks(NAME, ranks ?: emptyMap()), clicks) }
+            extras(words, bedrock, clicks)
         }
         return finish(report)
+    }
+
+    /**
+     * The treasure views, Your settings and Boosts from mcMMO's config as it stands, for a made-up viewer at levels
+     * that reach every treasure: each holds everything the server has on. The parts that read an online player's
+     * permissions and switches are built from their models, with every switch and boost on.
+     */
+    private fun extras(words: Words, bedrock: Boolean, clicks: Clicks) {
+        val back = Nav.Overview
+        val pages = step("treasures") { extras.checkTreasures() } ?: emptyList()
+        for (page in pages) {
+            val of = Nav.Treasures(page.kind, back)
+            screen("${page.kind.name} treasures") { Extras.treasures(page, words, bedrock, clicks, back) }
+            screen("${page.kind.name} treasures without icons") { Extras.treasures(page, words, bedrock, clicks, back, icons = false) }
+            for ((i, _) in Extras.rows(page)) {
+                screen("${page.kind.name} treasures, row $i") { Extras.treasureRow(page, i, words, clicks, of)!! }
+            }
+        }
+        val all = Switches(abilities = true, notifications = false, sound = true, xpBars = true, sneakOnly = true, reminder = true)
+        screen("your settings") { Extras.preferences(all, bedrock, clicks, back, null, extras.blastMining()) }
+        screen("your settings after a click") {
+            Extras.preferences(all, bedrock, clicks, back, Extras.feedback(Action.Notifications, all), extras.blastMining())
+        }
+        val boosts = step("boosts") { extras.checkBoosts() } ?: return
+        screen("boosts") { Extras.boosts(boosts, bedrock, clicks, back) }
+        screen("boosts, none") { Extras.boosts(Boosts(), bedrock, clicks, back) }
     }
 
     private fun finish(report: (String) -> Unit): Int {

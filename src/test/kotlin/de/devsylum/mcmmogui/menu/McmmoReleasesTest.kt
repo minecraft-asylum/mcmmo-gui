@@ -4,6 +4,7 @@ import de.devsylum.mcmmogui.LinkageTest
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** What the menu reads from mcMMO's locale, in each release build.gradle.kts links against (2.2.040, 2.2.054, 2.3.002). */
@@ -38,6 +39,8 @@ class McmmoReleasesTest {
         "Commands.Stats.Self.Overhaul", "JSON.Hover.Mystery", "Commands.Cooldowns.Row.Y", "Commands.Cooldowns.Row.N",
         "Commands.mcrank.Unranked", "Commands.DoesNotExist", "Commands.NotLoaded", "mcMMO.NoPermission", "Inspect.Offline",
         "Inspect.TooFar", "Overhaul.mcMMO.MmoInfo.Wiki", "JSON.Hover.Rank", "JSON.Hover.NextRank", "JSON.LevelRequirement",
+        // McmmoExtras: the rarities, the perks' names
+        "Fishing.SubSkill.TreasureHunter.Stat.Extra", "Perks.XP.Name", "Perks.Lucky.Name", "Perks.Cooldowns.Name", "Perks.ActivationTime.Name",
     )
 
     @Test
@@ -76,5 +79,26 @@ class McmmoReleasesTest {
             assertEquals("Woodcutting", en.getProperty("Overhaul.Name.Woodcutting"), release.version)
             assertEquals("Bergbau", release.locale("de").getProperty("Overhaul.Name.Mining"), release.version)
         }
+    }
+
+    /** Extras.rarityNames reads the rarities' names and colours out of the drop-rate stat line, in every language mcMMO ships. */
+    @Test
+    fun `the rarities' names come out of every release's drop-rate line, in every language`() {
+        for (release in releases) {
+            val en = release.locale("en_US")
+            for (name in de.devsylum.mcmmogui.text.Texts.BUNDLED) {
+                val line = (runCatching { release.locale(name) }.getOrNull()?.getProperty(KEY) ?: en.getProperty(KEY))
+                    .replace(Regex("&([0-9a-fk-orA-FK-OR])"), "§$1")
+                // Null where a translation broke the line's shape (2.2.054's pt_BR): then the plugin's own words
+                val names = Extras.rarityNames(line)
+                assertTrue(names == null || names.all { it.first.isNotBlank() && '§' !in it.first && ':' !in it.first }, "mcMMO ${release.version} $name: $line")
+                if (name == "de" || name == "en_US") assertNotNull(names, "mcMMO ${release.version} $name")
+            }
+            assertEquals(listOf("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"), Extras.rarityNames(en.getProperty(KEY).replace("&", "§"))!!.map { it.first })
+        }
+    }
+
+    private companion object {
+        const val KEY = "Fishing.SubSkill.TreasureHunter.Stat.Extra"
     }
 }

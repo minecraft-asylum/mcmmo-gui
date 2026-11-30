@@ -1,7 +1,9 @@
 package de.devsylum.mcmmogui
 
 import de.devsylum.mcmmogui.menu.McmmoSkills
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.TreasureKind
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.SkillMenu
 import de.devsylum.mcmmogui.platform.Platform
@@ -21,6 +23,7 @@ import java.util.Locale
 class MenuCommand(
     private val menu: SkillMenu,
     private val source: McmmoSource,
+    private val extras: McmmoExtras,
     private val platform: Platform,
     private val updates: UpdateChecker,
 ) : CommandExecutor, TabCompleter {
@@ -32,7 +35,7 @@ class MenuCommand(
         }
         val player = sender as? Player ?: run {
             if (args.singleOrNull().equals(SelfCheck.ARGUMENT, ignoreCase = true)) {
-                SelfCheck(source, platform).run { platform.send(sender, text(it)) }
+                SelfCheck(source, extras, platform).run { platform.send(sender, text(it)) }
             } else {
                 platform.send(sender, text(source.noConsole(), NamedTextColor.RED))
             }
@@ -46,9 +49,10 @@ class MenuCommand(
     private fun isUpdate(sender: CommandSender, args: Array<out String>) =
         args.size == 1 && args[0].equals(UpdateChecker.ARGUMENT, ignoreCase = true) && sender.hasPermission(UpdateChecker.PERMISSION)
 
-    /** A skill's name and `top` win over a player's name. */
+    /** The keywords, a skill's name and `top` win over a player's name. */
     private fun target(args: Array<out String>): Nav {
         val first = args.firstOrNull() ?: return Nav.Overview
+        keyword(first)?.let { return it }
         if (first.equals(TOP, ignoreCase = true)) {
             val skill = args.getOrNull(1)?.let(source::match)?.takeUnless(McmmoSkills::isChild)
             return Nav.Top(skill?.name, Nav.Overview)
@@ -65,7 +69,7 @@ class MenuCommand(
             0, 1 -> {
                 val typed = args.firstOrNull()?.lowercase(locale) ?: ""
                 val admin = if (sender.hasPermission(UpdateChecker.PERMISSION)) listOf(UpdateChecker.ARGUMENT) else emptyList()
-                (listOf(TOP) + allNames(locale) + admin).filter { it.startsWith(typed) } +
+                (listOf(TOP) + KEYWORDS + allNames(locale) + admin).filter { it.startsWith(typed) } +
                     players(sender).filter { it.lowercase(locale).startsWith(typed) }
             }
             2 -> if (args[0].equals(TOP, ignoreCase = true)) boards.filter { it.startsWith(args[1].lowercase(locale)) } else emptyList()
@@ -85,5 +89,20 @@ class MenuCommand(
         const val NAME = "skills"
         const val PERMISSION = "mcmmo-gui.command"
         private const val TOP = "top"
+        const val TREASURES = "treasures"
+        const val SETTINGS = "settings"
+        const val BOOSTS = "boosts"
+        val KEYWORDS = listOf(TREASURES, SETTINGS, BOOSTS)
+
+        /**
+         * English, as `top`; a player named Treasures, Settings or Boosts is then reached with /inspect. « Back goes
+         * where it would from the menu: the Fishing page, the overview.
+         */
+        fun keyword(word: String): Nav? = when (word.lowercase(Locale.ROOT)) {
+            TREASURES -> Nav.Treasures(TreasureKind.FISHING, Nav.Skill(TreasureKind.FISHING.skillId))
+            SETTINGS -> Nav.Preferences(Nav.Overview)
+            BOOSTS -> Nav.Boosts(Nav.Overview)
+            else -> null
+        }
     }
 }

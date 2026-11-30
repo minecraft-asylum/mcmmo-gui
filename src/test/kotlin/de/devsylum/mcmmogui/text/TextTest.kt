@@ -85,4 +85,41 @@ class TextTest {
         }
         assertNull(Sprites.of("no_such_item"))
     }
+
+    @Test
+    fun `chances - up to two decimals, never zero for one above nothing, in the language's format`() {
+        assertEquals("3,5 %", Format.chance(3.5))
+        assertEquals("0,01 %", Format.chance(0.01))
+        assertEquals("0,01 %", Format.chance(0.0001))
+        assertEquals("8,61 %", Format.chance(8.6125))
+        assertEquals("0 %", Format.chance(0.0))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("2.75 %", Format.chance(2.75))
+    }
+
+    @Test
+    fun `odds - two significant figures, 1 in 1 for a sure thing`() {
+        assertEquals(12, Format.odds(8.61))
+        assertEquals(12_000, Format.odds(0.1 / 12))
+        assertEquals(760, Format.odds(0.1316))
+        assertEquals(1, Format.odds(100.0))
+        assertEquals(2, Format.odds(50.0))
+        assertEquals(0, Format.odds(0.0))
+        assertEquals("1 von 12.000", Format.oneIn(0.1 / 12))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("1 in 12,000", Format.oneIn(0.1 / 12))
+    }
+
+    @Test
+    fun `rates and durations - the plugin's decimal sign, mcMMO's 1_5x not copied`() {
+        assertEquals("×1,5", Format.rate(1.5))
+        assertEquals("×2", Format.rate(2.0))
+        assertEquals("×1,1", Format.rate(1.1000000238418579))
+        assertEquals("1 h 20 min", Format.duration(80 * 60_000L))
+        assertEquals("5 min", Format.duration(5 * 60_000L + 59_000))
+        assertEquals("2 h", Format.duration(120 * 60_000L))
+        assertEquals("2 d 3 h", Format.duration((51 * 60 + 7) * 60_000L))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("×1.5", Format.rate(1.5))
+    }
 }

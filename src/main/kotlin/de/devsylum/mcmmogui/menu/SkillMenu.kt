@@ -1,5 +1,6 @@
 package de.devsylum.mcmmogui.menu
 
+import com.gmail.nossr50.datatypes.player.McMMOPlayer
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import de.devsylum.mcmmogui.platform.Bedrock
@@ -12,6 +13,7 @@ import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerCommandPreprocessEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
 import java.util.Locale
@@ -26,6 +28,7 @@ import java.util.logging.Logger
 class SkillMenu(
     private val plugin: Plugin,
     private val source: McmmoSource,
+    private val extras: McmmoExtras,
     private val platform: Platform,
     private val icons: Boolean = true,
 ) : Listener {
@@ -33,6 +36,8 @@ class SkillMenu(
     private val gate = ClickGate<Nav>()
     // For Nav.Again
     private val last = ConcurrentHashMap<UUID, Nav>()
+    // What a switch just changed: shown once, by the next screen drawn
+    private val feedback = ConcurrentHashMap<UUID, String>()
     // The caches are keyed by lower-case name
     private val places = ConcurrentHashMap<String, Cached<Map<PrimarySkillType?, Int>>>()
     private val profiles = ConcurrentHashMap<String, Cached<PlayerProfile>>()
@@ -53,19 +58,21 @@ class SkillMenu(
             platform.send(player, text(source.pendingLoad()))
             return
         }
+        if (target is Nav.Run) return run(player, mmo, target)
+        val done = feedback.remove(player.uniqueId)
         val bedrock = isBedrock(player)
         val own = source.own(player, mmo)
         val words = source.words()
         when (target) {
             Nav.Overview -> withRanks(player) { places ->
-                show(player, target) { Screens.overview(source.overview(own, places), words, bedrock, it, icons) }
+                show(player, target) { Screens.overview(ownOverview(source.overview(own, places), player, mmo), words, bedrock, it, icons) }
             }
             is Nav.Skill -> {
                 val skill = skill(target.id) ?: return open(player, target.of ?: Nav.Overview)
                 val of = target.of
                 if (of == null) {
                     withRanks(player) { places ->
-                        show(player, target) { Screens.skill(source.page(own, skill, places), words, bedrock, it, icons) }
+                        show(player, target) { Screens.skill(ownPage(source.page(own, skill, places), player, mmo, skill), words, bedrock, it, icons) }
                     }
                 } else other(player, of, Nav.Skill(target.id)) { other, places, self ->
                     show(player, target) { Screens.skill(source.page(other.data, skill, places, other.name), words, bedrock, it, icons, self) }
@@ -93,8 +100,61 @@ class SkillMenu(
             is Nav.Player -> other(player, target, Nav.Overview) { other, places, self ->
                 show(player, target) { Screens.overview(source.overview(other.data, places, other.name), words, bedrock, it, icons, self) }
             }
-            Nav.Close, Nav.Again -> close(player)
+            is Nav.Treasures -> {
+                val page = extras.treasures(player, mmo, target.kind) ?: return open(player, target.back)
+                show(player, target) { Extras.treasures(page, words, bedrock, it, target.back, icons) }
+            }
+            is Nav.TreasureRow -> {
+                val page = extras.treasures(player, mmo, target.of.kind) ?: return open(player, target.of.back)
+                if (Extras.rows(page).none { it.index == target.row }) return open(player, target.of)
+                show(player, target) { Extras.treasureRow(page, target.row, words, it, target.of)!! }
+            }
+            is Nav.Preferences -> {
+                val switches = extras.switches(player, mmo)
+                show(player, target) { Extras.preferences(switches, bedrock, it, target.back, done, extras.blastMining()) }
+            }
+            is Nav.Boosts -> show(player, target) { Extras.boosts(extras.boosts(player, mmo), bedrock, it, target.back, icons) }
+            Nav.Close, Nav.Again, is Nav.Run -> close(player)
         }
+    }
+
+    /** The viewer's own overview: boosts, the settings link, and per skill its boost and whether abilities are off. */
+    private fun ownOverview(overview: Overview, player: Player, mmo: McMMOPlayer): Overview {
+        val boosts = extras.boosts(player, mmo)
+        val switches = extras.switches(player, mmo)
+        return overview.copy(skills = overview.skills.map { ownEntry(it, boosts, switches, mmo) }, boosts = boosts, settings = switches.any)
+    }
+
+    private fun ownPage(page: SkillPage, player: Player, mmo: McMMOPlayer, skill: PrimarySkillType): SkillPage {
+        val boosts = extras.boosts(player, mmo)
+        val switches = extras.switches(player, mmo)
+        return page.copy(skill = ownEntry(page.skill, boosts, switches, mmo), treasures = extras.treasureLinks(player, mmo, skill), boosts = boosts)
+    }
+
+    /** No boost line on a child skill, which gains no XP of its own, nor on one at its level cap. */
+    private fun ownEntry(entry: SkillEntry, boosts: Boosts, switches: Switches, mmo: McMMOPlayer): SkillEntry {
+        val skill = skill(entry.id) ?: return entry
+        val boost = if (entry.child || extras.capped(mmo, skill)) null else boosts.of(entry.name)
+        return entry.copy(boost = boost, abilitiesOff = extras.abilitiesOff(switches, skill))
+    }
+
+    /**
+     * A switch: mcMMO's own command as the player, namespaced, after the command-preprocess event other plugins
+     * listen to, then [Nav.Run.then] redrawn from mcMMO's state with what changed. Where nothing changed (mcMMO
+     * refused, or another plugin cancelled it), the menu closes, so that mcMMO's chat line can be read.
+     */
+    private fun run(player: Player, mmo: McMMOPlayer, run: Nav.Run) {
+        val before = extras.switches(player, mmo)
+        val event = PlayerCommandPreprocessEvent(player, "/mcmmo:" + run.action.command)
+        Bukkit.getPluginManager().callEvent(event)
+        if (event.isCancelled) return close(player)
+        plugin.logger.info("${player.name} ran ${event.message} from the menu")
+        Bukkit.dispatchCommand(player, event.message.removePrefix("/"))
+        if (!player.isOnline) return
+        val now = extras.switches(player, mmo)
+        if (now == before) return close(player)
+        Extras.feedback(run.action, now)?.let { feedback[player.uniqueId] = it }
+        open(player, run.then)
     }
 
     private class Other(val data: McmmoSource.Subject) {
@@ -254,6 +314,7 @@ class SkillMenu(
         val id = event.player.uniqueId
         gate.forget(id)
         last.remove(id)
+        feedback.remove(id)
     }
 
     private fun skill(id: String): PrimarySkillType? = PrimarySkillType.entries.firstOrNull { it.name == id }

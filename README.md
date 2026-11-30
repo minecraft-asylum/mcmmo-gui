@@ -32,7 +32,10 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills` – opens the skill overview
 - `/skills [skill]` – opens a skill's details page
 - `/skills top [skill]` – opens a leaderboard
-- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
+- `/skills treasures` – what Fishing's Treasure Hunter can find at your rank, and how likely (Shake, Archaeology and Hylian Luck are on their skills' pages)
+- `/skills settings` – your mcMMO switches: super abilities, skill messages, level-up sound, XP bars
+- `/skills boosts` – a running XP event and your own perks
+- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission). `top`, `treasures`, `settings` and `boosts` come first, so a player with one of those names is reached with `/inspect <name>`.
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
 **Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).

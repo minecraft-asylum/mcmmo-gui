@@ -1,6 +1,7 @@
 package de.devsylum.mcmmogui
 
 import com.gmail.nossr50.locale.LocaleLoader
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Screens
 import de.devsylum.mcmmogui.menu.SkillMenu
@@ -21,6 +22,8 @@ class McmmoGuiPlugin : JavaPlugin() {
     lateinit var platform: Platform
         private set
     lateinit var source: McmmoSource
+        private set
+    lateinit var extras: McmmoExtras
         private set
     lateinit var command: MenuCommand
         private set
@@ -55,7 +58,8 @@ class McmmoGuiPlugin : JavaPlugin() {
         )
 
         source = McmmoSource(logger, mcmmo)
-        val menu = SkillMenu(this, source, platform, icons = config.getBoolean(ICONS, true))
+        extras = McmmoExtras(logger, mcmmo, source)
+        val menu = SkillMenu(this, source, extras, platform, icons = config.getBoolean(ICONS, true))
         server.pluginManager.registerEvents(menu, this)
         platform.listenClicks(this, menu::onClick)
         redirecting = config.getBoolean(REDIRECT, true)
@@ -63,7 +67,7 @@ class McmmoGuiPlugin : JavaPlugin() {
 
         val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
         val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
-        command = MenuCommand(menu, source, platform, updates)
+        command = MenuCommand(menu, source, extras, platform, updates)
         val own = checkNotNull(getCommand(MenuCommand.NAME)) { "plugin.yml has no /${MenuCommand.NAME}" }
         own.setExecutor(command)
         own.tabCompleter = command

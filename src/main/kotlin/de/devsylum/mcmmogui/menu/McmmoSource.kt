@@ -368,6 +368,9 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     private fun capitalized(skill: PrimarySkillType): String =
         skill.toString().lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
 
+    /** Whether [player] may run mcMMO's command [name], as Bukkit would decide when they type it. */
+    fun mayRun(player: Player, name: String): Boolean = mcMMO.p.getCommand(name)?.testPermissionSilent(player) == true
+
     fun matchedName(typed: String): String = optional("name matching", typed) { CommandUtils.getMatchedPlayerName(typed) }
 
     /** As Misc.isNear. */
@@ -400,7 +403,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
         private val PLACEHOLDER_NAMES = listOf("_INVALID_OLD_USERNAME_", "_INVALID_OLD_USERNAME_'")
 
-        private val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
+        internal val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
     }
 }
 
@@ -418,6 +421,7 @@ object Nodes {
     const val INSPECT_HIDDEN = "mcmmo.commands.inspect.hidden"
     const val MCRANK_OTHERS = "mcmmo.commands.mcrank.others"
     const val MCRANK_FAR = "mcmmo.commands.mcrank.others.far"
+    const val XPRATE_SHOW = "mcmmo.commands.xprate.show"
 
     /** PerksUtils.handleActivationPerks */
     val ENDURANCE = listOf("twelveseconds", "eightseconds", "fourseconds").map { "mcmmo.perks.activationtime.$it" }
