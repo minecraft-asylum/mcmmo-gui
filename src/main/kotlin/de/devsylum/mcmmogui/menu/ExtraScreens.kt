@@ -335,13 +335,30 @@ object Extras {
         return name.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
     }
 
+    /**
+     * Where the text can wrap (a body line, a Bedrock button): the group name, or every block written out. Archaeology's
+     * config has no group words, so a row of blocks with the same treasures is named by all of them.
+     */
+    /** Up to this many blocks are written out; more get "+N more" and the full list in the hover. */
+    private const val WRITTEN_OUT = 4
+
+    internal fun fullName(row: TreasureRow): Component {
+        if (row.group != null || row.others.isEmpty() || row.others.size > WRITTEN_OUT - 1) return rowName(row)
+        val all = Component.join(net.kyori.adventure.text.JoinConfiguration.separator(text(", ")), listOf(row.name) + row.others)
+        return all.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
+    }
+
     /** Every block a row stands for, where it stands for several. */
     private fun allBlocks(row: TreasureRow): Component? =
         if (row.others.isEmpty()) null else Component.join(net.kyori.adventure.text.JoinConfiguration.separator(text(", ")), listOf(row.name) + row.others)
 
     /** Fishing: "Common 3.5 % · each about 1 in 57"; the others name the mob, the blocks, the plants. */
     internal fun rowLine(kind: TreasureKind, row: TreasureRow): Component {
-        val rate = row.rate ?: return allBlocks(row)?.let { rowName(row).hoverEvent(HoverEvent.showText(lines(listOf(header(t("menu.treasures.blocks")), it)))) } ?: rowName(row)
+        val rate = row.rate ?: return fullName(row).let { name ->
+            // Shortened (a group word, or "+N more"): every block in the hover
+            if (name == rowName(row)) allBlocks(row)?.let { name.hoverEvent(HoverEvent.showText(lines(listOf(header(t("menu.treasures.blocks")), it)))) } ?: name
+            else name
+        }
         return Component.textOfChildren(
             rowName(row),
             text(" " + Format.chance(rate), NamedTextColor.WHITE),
@@ -395,7 +412,7 @@ object Extras {
             return Screens.withBack(title(page, words, true), body, emptyList(), 1, back, clicks)
         }
         val buttons = rows.map { (i, row) ->
-            val name = if (bedrock) rowName(row).color(null) else rowName(row)
+            val name = if (bedrock) fullName(row).color(null) else rowName(row)
             val label = if (row.rate == null) name
             else Component.textOfChildren(name, text(SEPARATOR + Format.chance(row.rate), if (bedrock) null else NamedTextColor.WHITE))
             button(label, null, Screens.BUTTON_WIDTH, Nav.TreasureRow(self, i), clicks)

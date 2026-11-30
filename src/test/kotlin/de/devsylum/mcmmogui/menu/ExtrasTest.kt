@@ -315,6 +315,21 @@ class ExtrasTest {
     }
 
     @Test
+    fun `a row for up to four blocks - every block written out where the text can wrap`() {
+        val sand = TreasureRow(
+            Component.translatable("block.minecraft.sand"),
+            items = listOf(item("glowstone_dust", chance = 5.0)),
+            others = listOf("red_sand", "coarse_dirt", "podzol").map { Component.translatable("block.minecraft.$it") },
+        )
+        val all = "{block.minecraft.sand}, {block.minecraft.red_sand}, {block.minecraft.coarse_dirt}, {block.minecraft.podzol}"
+        assertEquals(all, plain(Extras.rowLine(TreasureKind.ARCHAEOLOGY, sand)))
+        val page = archaeology.copy(rows = listOf(sand))
+        assertEquals(all, plain(Extras.treasures(page, words, true, clicks, Nav.Overview, icons = false).buttons.first().label))
+        // A Java button can't wrap: there it stays short
+        assertEquals("{block.minecraft.sand} +3 weitere", plain(Extras.treasures(page, words, false, clicks, Nav.Overview, icons = false).buttons.first().label))
+    }
+
+    @Test
     fun `a row mcMMO's config names by group - the group's word, the blocks still in its hover`() {
         val group = pots.copy(group = Extras.groupName(listOf("Pots")))
         assertEquals("Blumentöpfe", plain(Extras.rowName(group)))
