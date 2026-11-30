@@ -22,6 +22,9 @@ data class Release(
         const val PROJECT = "mcmmo-gui"
         const val PROJECT_PAGE = "https://modrinth.com/plugin/$PROJECT"
 
+        /** Where an admin is sent when the check can't reach Modrinth. SpigotMC until Modrinth lists the project. */
+        const val DOWNLOAD_PAGE = "https://www.spigotmc.org/resources/mcmmo-gui.141036/"
+
         /** Entries missing a field are left out; null for a body that is no list. */
         fun parseList(body: String): List<Release>? {
             val json = try {

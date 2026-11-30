@@ -59,7 +59,10 @@ class UpdateChecker(
             fetch()
         } catch (e: Exception) {
             // A host without internet shouldn't repeat it every check
-            if (!failedLast) plugin.logger.info("Could not check for new versions (${e.message ?: e}). They are on ${Release.PROJECT_PAGE}")
+            if (!failedLast) {
+                if (notListedYet(e)) plugin.logger.info(NOT_LISTED_YET)
+                else plugin.logger.warning(couldNotCheck(e))
+            }
             failedLast = true
             return
         }
@@ -111,7 +114,7 @@ class UpdateChecker(
         val updates = try {
             fetch()
         } catch (e: Exception) {
-            reply("Nothing staged: could not ask Modrinth (${e.message ?: e}). The versions are on ${Release.PROJECT_PAGE}")
+            reply(if (notListedYet(e)) NOT_LISTED_YET else "Nothing staged: ${couldNotCheck(e)}")
             return
         }
         found = updates
@@ -188,7 +191,7 @@ class UpdateChecker(
 
     private fun get(uri: URI): String {
         val response = http.send(request(uri), HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() !in 200..299) throw IllegalStateException("Modrinth answered ${response.statusCode()}")
+        if (response.statusCode() !in 200..299) throw ModrinthStatus(response.statusCode())
         return response.body()
     }
 
@@ -203,6 +206,15 @@ class UpdateChecker(
         private const val API = "https://api.modrinth.com"
         private val TIMEOUT: Duration = Duration.ofSeconds(10)
         val INTERVAL: Duration = Duration.ofHours(12)
+
+        /** Until Modrinth has approved the project, it answers 404 for it: expected, so an info, not a warning. */
+        internal const val NOT_LISTED_YET =
+            "Automatic updates aren't available yet and start in a few weeks. Until then, check for new versions here: ${Release.DOWNLOAD_PAGE}"
+
+        internal fun notListedYet(e: Exception): Boolean = e is ModrinthStatus && e.status == 404
+
+        internal fun couldNotCheck(e: Exception): String =
+            "Could not check for new versions (${e.message ?: e}). Check for them here: ${Release.DOWNLOAD_PAGE}"
 
         /** "1.21.8-R0.1-SNAPSHOT" → "1.21.8", "26.3.build.265-stable" → "26.3". */
         fun minecraftVersion(bukkit: String): String =
@@ -220,3 +232,6 @@ class UpdateChecker(
         }
     }
 }
+
+/** Modrinth answered with a status outside 2xx. */
+internal class ModrinthStatus(val status: Int) : IllegalStateException("Modrinth answered $status")
