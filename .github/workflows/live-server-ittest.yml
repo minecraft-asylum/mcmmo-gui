@@ -86,7 +86,7 @@ jobs:
           path: |
             build/ittest-cache
             ~/.m2/repository
-          key: ittest-${{ matrix.lane }}${{ matrix.mcmmo }}-${{ hashFiles('gradle.properties', 'scripts/ittest/artifacts.json') }}
+          key: ittest-${{ matrix.lane }}${{ matrix.mcmmo && format('-mcmmo-{0}', matrix.mcmmo) || '' }}-${{ hashFiles('gradle.properties', 'scripts/ittest/artifacts.json') }}
           restore-keys: ittest-${{ matrix.lane }}-
 
       - name: Run ${{ matrix.lane }}${{ matrix.mcmmo && format(' with mcMMO {0}', matrix.mcmmo) || '' }}

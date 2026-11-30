@@ -1,7 +1,6 @@
 package de.devsylum.mcmmogui.menu
 
 import de.devsylum.mcmmogui.LinkageTest
-import java.util.Locale
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,11 +25,14 @@ class McmmoReleasesTest {
 
     private val releases = LinkageTest.mcmmo().map { (version, path) -> Release(version, path) }
 
-    private fun capitalized(id: String) = id.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
+    private fun capitalized(id: String) = SkillNames.capitalized(id)
 
     private val children = setOf("SALVAGE", "SMELTING")
 
-    /** McmmoSource, Words and the refusals: mcMMO's LocaleLoader falls back to en_US for any key a locale lacks. */
+    /**
+     * McmmoSource, Words and the refusals: mcMMO's LocaleLoader falls back to en_US for any key a locale lacks. Written
+     * out by hand, so a key the menu starts reading belongs here too.
+     */
     private val keys = listOf(
         "Profile.PendingLoad", "Commands.NoConsole", "Commands.XPGain.Child", "Effects.SubSkills.Overhaul",
         "Commands.Stats.Self.Overhaul", "JSON.Hover.Mystery", "Commands.Cooldowns.Row.Y", "Commands.Cooldowns.Row.N",
@@ -44,7 +46,7 @@ class McmmoReleasesTest {
         for (release in releases) {
             val en = release.locale("en_US")
             val wanted = keys + release.skills.flatMap { id ->
-                listOf(SkillNames.SHOWN + capitalized(id), capitalized(id) + SkillNames.HEADER) +
+                listOf(SkillNames.shownKey(id), SkillNames.headerKey(id)) +
                     if (id in children) emptyList() else listOf("Commands.XPGain." + capitalized(id))
             }
             assertEquals(emptyList(), wanted.filterNot(en::containsKey), "mcMMO ${release.version}")
@@ -62,14 +64,24 @@ class McmmoReleasesTest {
     @Test
     fun `skills are named as mcMMO 2_3 names them, not in 2_2's capitals`() {
         for (release in releases) {
+            for (locale in listOf("en_US", "de")) {
+                val en = release.locale("en_US")
+                val words = release.locale(locale)
+                fun get(key: String) = words.getProperty(key) ?: en.getProperty(key) ?: "!$key!"
+                for (id in release.skills) {
+                    val name = SkillNames.name(id, ::get)
+                    assertTrue(name.any(Char::isLowerCase) && !name.startsWith("!"), "mcMMO ${release.version} $locale $id: $name")
+                }
+            }
             val en = release.locale("en_US")
             fun get(key: String) = en.getProperty(key) ?: "!$key!"
-            assertEquals("Mining", SkillNames.shown("Mining", ::get), release.version)
-            assertEquals("Woodcutting", SkillNames.shown("Woodcutting", ::get), release.version)
+            assertEquals("Mining", SkillNames.name("MINING", ::get), release.version)
+            assertEquals("Woodcutting", SkillNames.name("WOODCUTTING", ::get), release.version)
             // What 2.2's getLocalizedSkillName returns
-            assertEquals("MINING", get("Mining" + SkillNames.HEADER), release.version)
+            assertEquals("MINING", get(SkillNames.headerKey("MINING")), release.version)
         }
-        assertNull(SkillNames.shown("Nothing") { "!$it!" })
+        // mcMMO's LocaleLoader answers a missing key as !key!
+        assertEquals("Mining", SkillNames.name("MINING") { "!$it!" })
     }
 
     @Test
@@ -79,15 +91,14 @@ class McmmoReleasesTest {
             for (locale in listOf("en_US", "de")) {
                 val words = release.locale(locale)
                 fun word(key: String) = words.getProperty(key) ?: en.getProperty(key) ?: "!$key!"
-                fun match(typed: String) = SkillNames.match(typed, release.skills, { it }) { id ->
-                    listOf(word(capitalized(id) + SkillNames.HEADER), word(SkillNames.SHOWN + capitalized(id)))
-                }
+                fun match(typed: String) = SkillNames.match(typed, release.skills, ::word)
                 assertEquals("MINING", match("mining"), "${release.version} $locale")
                 assertEquals("MINING", match("MINING"), "${release.version} $locale")
                 assertEquals("WOODCUTTING", match(word("Overhaul.Name.Woodcutting")), "${release.version} $locale")
                 assertEquals("WOODCUTTING", match(word("Woodcutting.SkillName")), "${release.version} $locale")
                 assertNull(match("NoSuchPlayerXyz"), "${release.version} $locale")
                 assertNull(match("all"), "${release.version} $locale")
+                assertNull(SkillNames.match("mining", release.skills - "MINING", ::word), "${release.version} $locale: a skill not run")
             }
             val de = release.locale("de")
             assertEquals("Bergbau", de.getProperty("Overhaul.Name.Mining"), release.version)

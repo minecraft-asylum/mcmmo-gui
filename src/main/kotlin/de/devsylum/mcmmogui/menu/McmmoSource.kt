@@ -60,8 +60,7 @@ class McmmoSource(private val logger: Logger) {
     fun own(player: Player, mmo: McMMOPlayer) = Subject(player.name, mmo.profile, player, mmo)
 
     fun overview(subject: Subject, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): Overview {
-        val skills = PrimarySkillType.entries
-            .filter(::hasCommand)
+        val skills = skills()
             .map { entry(subject, it, ranks) }
             .sortedWith(compareBy(COLLATOR) { it.name })
         // As InspectCommand sums it: online only the skills the player may use, offline all
@@ -100,25 +99,25 @@ class McmmoSource(private val logger: Logger) {
      */
     private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int {
         val config = ExperienceConfig.getInstance()
-        if (!config.cumulativeCurveEnabled || UserManager.getOfflinePlayer(subject.name) != null) return subject.profile.getXpToLevel(skill)
+        // Despite its name, getOfflinePlayer(name) is the quiet getPlayer(name): the loaded player if online, else null,
+        // without the warning getPlayer(name) logs. That is the player getXpToLevel asks for the power level. Not
+        // `subject.player`, which is null for an online player read from the database, whose power level mcMMO counts
+        // over the skills they may use only.
+        val online = UserManager.getOfflinePlayer(subject.name) != null
+        if (!config.cumulativeCurveEnabled || online) return subject.profile.getXpToLevel(skill)
         val power = SkillTools.NON_CHILD_SKILLS.sumOf { subject.profile.getSkillLevel(it) }
         return mcMMO.getFormulaManager().getXPtoNextLevel(power, config.formulaType)
     }
 
-    /**
-     * As mcMMO 2.3's SkillTools.getLocalizedSkillName reads it. Before 2.3.000 that returned the chat headers' name,
-     * in capitals in most locales (MINING).
-     */
-    fun name(skill: PrimarySkillType): String =
-        SkillNames.shown(capitalized(skill)) { LocaleLoader.getString(it) } ?: Legacy.strip(tools.getLocalizedSkillName(skill))
+    /** [SkillNames.name]: as mcMMO 2.3 names a skill, also on 2.2. */
+    fun name(skill: PrimarySkillType): String = SkillNames.name(skill.name) { LocaleLoader.getString(it) }
 
-    /**
-     * As /mctop reads a skill (SkillTools.matchSkill), and by the name the menu shows. Not matchSkill itself: before
-     * 2.3.000 it warns in the console for every name that is no skill, as in each `/skills <player>`.
-     */
-    fun match(typed: String): PrimarySkillType? = SkillNames.match(typed, PrimarySkillType.entries, { it.name }) { skill ->
-        listOf(LocaleLoader.getString(capitalized(skill) + SkillNames.HEADER), name(skill))
-    }
+    /** [SkillNames.match], among the skills this mcMMO runs. */
+    fun match(typed: String): PrimarySkillType? =
+        SkillNames.match(typed, skills().map { it.name }) { LocaleLoader.getString(it) }?.let(PrimarySkillType::valueOf)
+
+    /** The skills this mcMMO runs here, in enum order. */
+    fun skills(): List<PrimarySkillType> = PrimarySkillType.entries.filter(::hasCommand)
 
     fun page(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): SkillPage =
         SkillPage(
@@ -206,6 +205,7 @@ class McmmoSource(private val logger: Logger) {
     @Volatile
     private var statsBroken = false
 
+    /** LinkageTest checks these members in every mcMMO release it links against: update it with them. */
     private object Reflection {
         private val type = SkillCommand::class.java
         val mmoPlayer = type.getDeclaredField("mmoPlayer").apply { isAccessible = true }
@@ -327,17 +327,21 @@ class McmmoSource(private val logger: Logger) {
 
     fun ownValue(mmo: McMMOPlayer, skill: PrimarySkillType?): Int = if (skill == null) mmo.powerLevel else mmo.getSkillLevel(skill)
 
+    /**
+     * Whether mcMMO runs [skill] here: it gives the command of each skill it runs a SkillCommand, and skips the others,
+     * whose command is still in its plugin.yml, and Bukkit then answers the plugin itself as the executor. So Maces on
+     * Paper 26.x with mcMMO 2.2.040–2.2.049, which read 26.x as Minecraft 0.0.0, and Spears there from 2.2.049.
+     */
     private fun hasCommand(skill: PrimarySkillType): Boolean {
-        // mcMMO 2.3 and 2.2.046–2.2.048 run a Spears command on 1.21.6–1.21.10 too, where no spear exists to level it with
+        // Some releases (2.2.046–2.2.048) run a Spears command below 1.21.11 too, where no spear exists to level it with
         if (skill.name == "SPEARS" && org.bukkit.Material.getMaterial("IRON_SPEAR") == null) return false
-        return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor != null
+        return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor is SkillCommand
     }
 
+    /** McmmoReleasesTest checks every key the menu reads in each mcMMO release: add a new key there too. */
     private fun text(key: String, vararg args: Any): String = Legacy.strip(LocaleLoader.getString(key, *args)).trim()
 
-    /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys. */
-    private fun capitalized(skill: PrimarySkillType): String =
-        skill.toString().lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
+    private fun capitalized(skill: PrimarySkillType): String = SkillNames.capitalized(skill.name)
 
     fun matchedName(typed: String): String = optional("name matching", typed) { CommandUtils.getMatchedPlayerName(typed) }
 
@@ -375,19 +379,32 @@ class McmmoSource(private val logger: Logger) {
     }
 }
 
-/** How mcMMO's locale names a skill, `Mining` as its locale keys write it. */
+/** How mcMMO's locale names a skill, by its enum name ([id], `MINING`) and mcMMO's [locale] (LocaleLoader.getString). */
 object SkillNames {
-    const val SHOWN = "Overhaul.Name."
-    const val HEADER = ".SkillName"
 
-    /** Null when the locale has no such key. */
-    fun shown(skill: String, locale: (String) -> String): String? =
-        locale(SHOWN + skill).takeUnless(Legacy::missing)?.let(Legacy::strip)
+    /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys: `Mining`. */
+    fun capitalized(id: String): String = id.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
 
-    /** By the enum name first; then by the locale's names, colour codes and case aside. */
-    fun <T> match(typed: String, skills: List<T>, id: (T) -> String, names: (T) -> List<String>): T? =
-        skills.firstOrNull { id(it).equals(typed, ignoreCase = true) }
-            ?: skills.firstOrNull { skill -> names(skill).any { !Legacy.missing(it) && Legacy.strip(it).trim().equals(typed, ignoreCase = true) } }
+    /** The name mcMMO 2.3's SkillTools.getLocalizedSkillName returns. */
+    fun shownKey(id: String): String = "Overhaul.Name." + capitalized(id)
+
+    /** The chat headers' name, which 2.2's getLocalizedSkillName returns, in capitals in most locales (MINING). */
+    fun headerKey(id: String): String = capitalized(id) + ".SkillName"
+
+    /** As mcMMO 2.3 names a skill, also on 2.2; [capitalized] if the locale has no name for it. */
+    fun name(id: String, locale: (String) -> String): String =
+        locale(shownKey(id)).takeUnless(Legacy::missing)?.let(Legacy::strip) ?: capitalized(id)
+
+    /**
+     * As /mctop reads a skill (SkillTools.matchSkill: the enum name, then the headers' name), and by the [name] the
+     * menu shows; colour codes and case aside. Not matchSkill itself: before 2.3.000 it warns in the console for
+     * every name that is no skill, as in each `/skills <player>`.
+     */
+    fun match(typed: String, ids: List<String>, locale: (String) -> String): String? {
+        fun named(name: String) = !Legacy.missing(name) && Legacy.strip(name).trim().equals(typed, ignoreCase = true)
+        return ids.firstOrNull { it.equals(typed, ignoreCase = true) }
+            ?: ids.firstOrNull { id -> named(locale(headerKey(id))) || named(name(id, locale)) }
+    }
 }
 
 /** mcMMO's documented permission nodes, stable where its Permissions class's methods are not. */

@@ -1,6 +1,5 @@
 package de.devsylum.mcmmogui
 
-import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.util.skills.SkillTools
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nav
@@ -79,7 +78,7 @@ class MenuCommand(
         return Bukkit.getOnlinePlayers().filter { it != viewer && viewer.canSee(it) }.map { it.name }
     }
 
-    private fun allNames(locale: Locale): List<String> = PrimarySkillType.entries.map { source.name(it).lowercase(locale) }
+    private fun allNames(locale: Locale): List<String> = source.skills().map { source.name(it).lowercase(locale) }
 
     companion object {
         /** plugin.yml's command; build.gradle.kts declares it with the same name. */

@@ -131,6 +131,7 @@ fail=0
 grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${expected}"; fail=1; }
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
 grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }
+grep -F "Invalid mcMMO skill" "${LOG}" && { echo "FAIL: mcMMO warned about a skill name the menu matched"; fail=1; }
 results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
 sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
 grep 'failed: ' "${LOG}" || true

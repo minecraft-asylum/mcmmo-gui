@@ -1,5 +1,6 @@
 package de.devsylum.mcmmogui
 
+import de.devsylum.mcmmogui.menu.SkillNames
 import java.io.DataInputStream
 import java.io.File
 import java.lang.reflect.Constructor
@@ -161,7 +162,28 @@ class LinkageTest {
         }
     }
 
-    /** McmmoSource.Reflection: a skill's stat lines, read from its command's protected members. */
+    /**
+     * McmmoSource.hasCommand: a skill mcMMO runs has a SkillCommand as its command's executor. The executor is set at
+     * run time, so this checks the class each release would set for each of its skills.
+     */
+    @Test
+    fun `each release's skill commands are SkillCommands`() {
+        for ((version, path) in mcmmo()) {
+            val loader = loader(path)
+            val command = Class.forName("com.gmail.nossr50.commands.skills.SkillCommand", false, loader)
+            val skills = Class.forName("com.gmail.nossr50.datatypes.skills.PrimarySkillType", false, loader)
+                .fields.filter { it.isEnumConstant }.map { it.name }
+            for (skill in skills) {
+                val name = "com.gmail.nossr50.commands.skills." + SkillNames.capitalized(skill) + "Command"
+                assertTrue(command.isAssignableFrom(Class.forName(name, false, loader)), "mcMMO $version: $name")
+            }
+        }
+    }
+
+    /**
+     * McmmoSource.Reflection: a skill's stat lines, read from its command's protected members. Written out by hand, so
+     * a member Reflection starts reading belongs here too.
+     */
     @Test
     fun `the stat lines' members of mcMMO's SkillCommand are in every release linked against`() {
         for ((version, path) in mcmmo()) {
