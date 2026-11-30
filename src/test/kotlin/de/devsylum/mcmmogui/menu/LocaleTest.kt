@@ -126,4 +126,52 @@ class LocaleTest {
     fun `mcMMO's console refusal comes out clean`() {
         assertTrue(Legacy.strip(get("Commands.NoConsole")!!).trim() == "Dieser Befehl kann nicht aus der Konsole verwendet werden.")
     }
+
+    /**
+     * Settings keeps its height: the status line is one line, the note as each green line that replaces it, in every
+     * bundled language (with the hourly reminder where it is added). Each switch's label fits its 150 px button,
+     * whichever its state.
+     */
+    @Test
+    fun `Settings - every label fits its button, the note and every green line one body line`() {
+        val on = Switches(abilities = true, notifications = true, sound = true, xpBars = true, reminder = true)
+        val off = Switches(abilities = false, notifications = false, sound = false, xpBars = false, reminder = true)
+        val actions = listOf(Action.Abilities, Action.Notifications, Action.LevelUpSound, Action.XpBars(on = true))
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            for (state in listOf(on, off)) {
+                for (button in Extras.preferences(state, bedrock = false, Clicks { net.kyori.adventure.key.Key.key("t", "t") }, Nav.Overview).buttons) {
+                    val label = Legacy.strip(plain(button.label))
+                    assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.BUTTON_WIDTH), "$name: $label, ${LabelWidth.of(label)} px")
+                }
+                for (action in actions) {
+                    val line = Extras.feedback(action, state)!!
+                    assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
+                }
+            }
+            for (line in listOf(Texts.current.get("menu.preferences.note"), Extras.refused())) {
+                assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
+            }
+        }
+    }
+
+    @Test
+    fun `the treasure buttons fit with their icon, in German and in English`() {
+        for (locale in listOf(java.util.Locale.GERMANY, java.util.Locale.US)) {
+            Texts.current = Texts.load(locale)
+            val shake = Legacy.strip(get("Fishing.SubSkill.Shake.Name")!!)
+            for ((kind, label) in listOf(TreasureKind.FISHING to "", TreasureKind.SHAKE to shake, TreasureKind.SHAKE to "Shake")) {
+                val text = Extras.treasureLabel(kind, label)
+                assertTrue(LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(text), Screens.BUTTON_WIDTH), text)
+            }
+        }
+    }
+
+    private fun plain(c: net.kyori.adventure.text.Component): String = buildString {
+        fun walk(x: net.kyori.adventure.text.Component) {
+            if (x is net.kyori.adventure.text.TextComponent) append(x.content())
+            x.children().forEach(::walk)
+        }
+        walk(c)
+    }
 }

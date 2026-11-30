@@ -39,13 +39,15 @@ class RedirectTest {
 
     /** What the command map holds for mcMMO (plugin.yml names and aliases, each also as mcmmo:<name>). */
     private val commands: Map<String, String> = buildMap {
-        val names = listOf("mctop", "mcrank", "mcmmo", "mcstats", "inspect", "mcability", "mcnotify", "party", "addxp", "mmoedit", "ptp") +
+        val names = listOf("mctop", "mcrank", "mcmmo", "mcstats", "inspect", "mcability", "mcnotify", "party", "addxp", "mmoedit", "ptp", "xprate", "mmoxpbar") +
             all.map { it.lowercase(Locale.ENGLISH) }
         for (name in names) put(name, name)
         put("stats", "mcstats")
         put("notify", "mcnotify")
         put("mcinspect", "inspect")
         put("mmoinspect", "inspect")
+        put("mcxprate", "xprate")
+        put("xpbarsettings", "mmoxpbar")
         for ((label, name) in toList()) put("mcmmo:$label", name)
     }
 
@@ -57,7 +59,8 @@ class RedirectTest {
         commands: Map<String, String> = this.commands,
         mayRun: (String) -> Boolean = everything,
         on: Boolean = true,
-    ): Nav? = Redirect.forMessage(message, commands::get, skills, mayRun) { on }?.nav
+        from23: Boolean = true,
+    ): Nav? = Redirect.forMessage(message, commands::get, skills, mayRun, from23 = from23) { on }?.nav
 
     @Test
     fun `mctop opens the leaderboard, overall or a skill's`() {
@@ -264,5 +267,26 @@ class RedirectTest {
     fun `a German name mcMMO didn't rewrite is no command`() {
         // en_US locale, or mcMMO's listener didn't run: /bergbau isn't registered, the server says so
         assertNull(open("/bergbau"))
+    }
+
+    @Test
+    fun `bare mmoxpbar opens Settings from mcMMO 2_3_000 on, every xprate stays with mcMMO`() {
+        for (line in listOf("/xprate", "/xprate show", "/XPRATE SHOW", "/mcxprate", "/mcmmo:xprate show")) assertNull(open(line), line)
+        for (line in listOf("/mmoxpbar", "/xpbarsettings", "/mcmmo:mmoxpbar")) assertEquals(Nav.Preferences(Nav.Overview), open(line), line)
+    }
+
+    @Test
+    fun `every form that changes something stays with mcMMO`() {
+        for (line in listOf("/xprate 2", "/xprate 2 true", "/xprate reset", "/xprate clear", "/xprate mining 3", "/xprate show mining",
+            "/mmoxpbar disable", "/mmoxpbar reset", "/mmoxpbar hide mining", "/mcability", "/mcnotify")) {
+            assertNull(open(line), line)
+        }
+    }
+
+    @Test
+    fun `on mcMMO 2_2 mmoxpbar stays with mcMMO, and only for those who may run it`() {
+        assertNull(open("/mmoxpbar", from23 = false))
+        assertNull(open("/mmoxpbar", mayRun = { it != "mmoxpbar" }))
+        assertNull(open("/mmoxpbar", on = false))
     }
 }

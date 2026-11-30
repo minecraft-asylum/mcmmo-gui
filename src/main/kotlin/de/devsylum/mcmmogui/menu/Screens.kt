@@ -34,6 +34,13 @@ sealed interface Nav {
     data object Close : Nav
     /** The same dialog again: what a greyed-out button does, since a dialog can't disable one. */
     data object Again : Nav
+    /** The viewer's own rank only. */
+    data class Treasures(val kind: TreasureKind, val back: Nav) : Nav
+    /** One row of [of] as a list: Bedrock and clients without icons. */
+    data class TreasureRow(val of: Treasures, val row: Int) : Nav
+    data class Preferences(val back: Nav) : Nav
+    /** Runs [action], then draws [then]; recorded as [then], so Again never runs it twice. */
+    data class Run(val action: Action, val then: Nav) : Nav
 }
 
 fun interface Clicks {
@@ -73,6 +80,9 @@ object Screens {
     // Four 110 px buttons a row and five rows fit a 480×270 GUI: 1920×1080 at GUI scale 4
     const val COLUMNS = 4
     const val GRID_BUTTON_WIDTH = 110
+
+    /** The overview's tiles: four to a row fit every 16:9 screen at Auto GUI scale (measured in the 26.3 client). */
+    const val OVERVIEW_BUTTON_WIDTH = 100
     const val BUTTON_WIDTH = 150
     const val BODY_WIDTH = 340
 
@@ -135,30 +145,38 @@ object Screens {
 
     private fun nobodyOn(page: Int): String = Texts.current.get("menu.nobody-on-page", Format.number(page))
 
-    private fun sprites(icons: Boolean, bedrock: Boolean) = icons && !bedrock && features.objects
+    internal fun sprites(icons: Boolean, bedrock: Boolean) = icons && !bedrock && features.objects
 
-    private fun sprite(item: String): Component? = Sprites.of(item)?.component(features.itemAtlas)
+    internal fun sprite(item: String): Component? = Sprites.of(item)?.component(features.itemAtlas)
 
     /** [of]: another player's overview. */
     fun overview(overview: Overview, words: Words, bedrock: Boolean, clicks: Clicks, icons: Boolean = true, of: Nav.Player? = null): Screen {
         val sprites = sprites(icons, bedrock)
         val power = text(powerLevel(overview.power)).let { line ->
-            if (overview.powerRank == null) line else Component.textOfChildren(line, text(SEPARATOR + place(overview.powerRank), SOFT))
+            if (overview.powerRank == null) line else Component.textOfChildren(line, text(SEPARATOR, SOFT), text(place(overview.powerRank)))
         }
         val board = if (of == null) Nav.Top(null, Nav.Overview) else Nav.Top(null, of, null, of.name)
-        val buttons = overview.skills.map { skillButton(it, words, !sprites, clicks, of) } +
-            button(iconLabel(LEADERBOARD + MORE, LEADERBOARD_ICON, GRID_BUTTON_WIDTH, !sprites), null, GRID_BUTTON_WIDTH, board, clicks)
+        var buttons = overview.skills.map { skillButton(it, words, !sprites, clicks, of) } +
+            button(iconLabel(LEADERBOARD + MORE, LEADERBOARD_ICON, OVERVIEW_BUTTON_WIDTH, !sprites), null, OVERVIEW_BUTTON_WIDTH, board, clicks)
         val title = text(overviewTitle(overview.player))
-        val body = listOf(Body(power, BODY_WIDTH))
-        return if (of == null) Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
-        else withBack(title, body, buttons, COLUMNS, of.back, clicks)
+        // Boosts and settings are the viewer's own: none of it on another player's overview
+        val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
+        val settings = overview.settings && of == null
+        // The XP event (or the player's own perk) above the power level, Settings as a link under it. Bedrock's forms
+        // have no clickable text, so there Settings is a tile after the leaderboard.
+        val settingsNav = Nav.Preferences(Nav.Overview)
+        val link = if (!settings || bedrock) null else link(text(Extras.PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), settingsNav, clicks)
+        if (settings && bedrock) buttons = buttons + button(text(Extras.PREFERENCES + MORE), null, OVERVIEW_BUTTON_WIDTH, settingsNav, clicks)
+        val body = listOf(Body(lines(listOfNotNull(boost, power, link)), BODY_WIDTH))
+        if (of != null) return withBack(title, body, buttons, COLUMNS, of.back, clicks)
+        return Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
     }
 
     /**
      * « Back goes one step back and is the last of the buttons, as wide as they are. It is not the exit action, so
      * Escape and Bedrock's X close the whole menu.
      */
-    private fun withBack(title: Component, body: List<Body>, buttons: List<Button>, columns: Int, back: Nav, clicks: Clicks): Screen {
+    internal fun withBack(title: Component, body: List<Body>, buttons: List<Button>, columns: Int, back: Nav, clicks: Clicks): Screen {
         val width = buttons.map { it.width }.distinct().singleOrNull() ?: BUTTON_WIDTH
         return Screen(title, body, buttons + button(BACK, null, width, back, clicks), columns, exit = null)
     }
@@ -166,19 +184,21 @@ object Screens {
     internal fun skillButton(entry: SkillEntry, words: Words, noIcon: Boolean, clicks: Clicks, of: Nav.Player? = null): Button {
         val level = " " + Format.number(entry.level)
         val sprite = if (noIcon) null else sprite(entry.icon)
-        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(entry.name + level), GRID_BUTTON_WIDTH)
+        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(entry.name + level), OVERVIEW_BUTTON_WIDTH)
         val nameColor = if (entry.enabled) null else UNAVAILABLE
         val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
         val name = Component.textOfChildren(text(entry.name, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
-        return button(label, skillTooltip(entry, words, of?.name), GRID_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
+        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
     }
 
     internal fun skillTooltip(entry: SkillEntry, words: Words, player: String? = null): Component {
         val lines = mutableListOf<Component>(text(entry.name, NamedTextColor.WHITE, TextDecoration.BOLD))
         if (!entry.enabled) return lines(lines + text(player?.let(::notEnabledFor) ?: words.noPermission, UNAVAILABLE_HINT))
         lines += levelLines(entry, words)
+        entry.boost?.let { lines += Extras.tooltipBoostLine(it) }
         entry.rank?.let { lines += text(place(it), SOFT) }
+        if (entry.abilitiesOff) lines += Extras.abilitiesOffTooltip()
         return lines(lines)
     }
 
@@ -208,11 +228,24 @@ object Screens {
             val place = entry.rank?.let { SEPARATOR + place(it) } ?: ""
             summary[0] = summary[0].append(text(place, SOFT))
         }
+        // Under the XP line and its bar: the viewer's own page only
+        val boost = entry.boost?.takeIf { of == null }
+        boost?.let { summary.add(if ((entry.xpToNext ?: 0) > 0) 2 else 1, Extras.skillBoostLine(it)) }
         page.cooldown?.let { summary += text(it, SOFT) }
+        // The viewer's perks where they apply: Fast Recovery and Endurance under the super ability's cooldown, Luck
+        // on each skill it covers
+        page.boosts?.takeIf { of == null }?.let { boosts ->
+            if (page.cooldown != null) {
+                boosts.cooldown?.let { summary += Extras.cooldownPerkLine(boosts.names, it) }
+                boosts.endurance?.let { summary += Extras.endurancePerkLine(boosts.names, it) }
+            }
+            if (entry.name in boosts.luck) summary += Extras.luckLine(boosts.names)
+        }
 
         val body = mutableListOf(Body(lines(summary), BODY_WIDTH))
         if (page.abilities.isNotEmpty()) {
-            body += Body(lines(listOf(header(page.abilitiesHeader)) + abilityLines(page.abilities, words, bedrock, page.hiddenName)), BODY_WIDTH)
+            val off = if (entry.abilitiesOff && of == null) listOf(Extras.abilitiesOffLine(bedrock, clicks, self)) else emptyList()
+            body += Body(lines(listOf(header(page.abilitiesHeader)) + off + abilityLines(page.abilities, words, bedrock, page.hiddenName)), BODY_WIDTH)
         }
         val stats = page.stats.flatMap { it.split('\n') }.filter { Legacy.strip(it).isNotBlank() }
         if (stats.isNotEmpty()) {
@@ -232,7 +265,8 @@ object Screens {
         }
         val name = text(titled(entry.name, page.player))
         val title = (if (noIcon) null else sprite(entry.icon))?.let { Component.textOfChildren(it, text(" "), name) } ?: name
-        return withBack(title, body, listOf(guide, board), 2, of ?: Nav.Overview, clicks)
+        val own = if (of != null) emptyList() else page.treasures.map { (kind, name) -> Extras.treasureButton(kind, name, noIcon, clicks, self) }
+        return withBack(title, body, own + listOf(guide, board), 2, of ?: Nav.Overview, clicks)
     }
 
     /**
@@ -402,20 +436,26 @@ object Screens {
         return Screen(text(ranks.title), listOf(Body(body, BODY_WIDTH)), emptyList(), 2, exit)
     }
 
-    private fun button(label: Component, tooltip: Component?, width: Int, nav: Nav, clicks: Clicks) =
+    internal fun button(label: Component, tooltip: Component?, width: Int, nav: Nav, clicks: Clicks) =
         Button(label, tooltip, width, nav, clicks.key(nav))
 
     private fun unavailable(label: String, reason: String, clicks: Clicks) =
         button(text(label, UNAVAILABLE), text(reason, UNAVAILABLE_HINT), BUTTON_WIDTH, Nav.Again, clicks)
 
-    private fun iconLabel(label: String, icon: String, width: Int, noIcon: Boolean): Component {
+    internal fun iconLabel(label: String, icon: String, width: Int, noIcon: Boolean): Component {
         val sprite = if (noIcon) null else sprite(icon)
         return if (sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(label), width)) {
             Component.textOfChildren(sprite, text(" "), text(label))
         } else text(label)
     }
 
-    private fun link(label: Component, nav: Nav, clicks: Clicks, hover: String? = null): Component {
+    /** The whole of [label] is the link. */
+    internal fun linkTo(label: Component, nav: Nav, clicks: Clicks, hover: Component?): Component {
+        val link = label.clickEvent(ClickEvent.custom(clicks.key(nav), EMPTY_PAYLOAD))
+        return if (hover == null) link else link.hoverEvent(HoverEvent.showText(hover))
+    }
+
+    internal fun link(label: Component, nav: Nav, clicks: Clicks, hover: String? = null): Component {
         // (Key, BinaryTagHolder) is the one form Adventure 4.23 to 5.2 all have
         val link = label.clickEvent(ClickEvent.custom(clicks.key(nav), EMPTY_PAYLOAD))
         return if (hover == null) link else link.hoverEvent(HoverEvent.showText(text(hover)))
@@ -470,7 +510,7 @@ object Screens {
         return c.color(color).children(c.children().map { onLight(it, text) })
     }
 
-    private fun header(text: String): Component = text(text, NamedTextColor.WHITE, TextDecoration.BOLD)
+    internal fun header(text: String): Component = text(text, NamedTextColor.WHITE, TextDecoration.BOLD)
 
-    private fun lines(lines: List<Component>): Component = Component.join(JoinConfiguration.newlines(), lines)
+    internal fun lines(lines: List<Component>): Component = Component.join(JoinConfiguration.newlines(), lines)
 }

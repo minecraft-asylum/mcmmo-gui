@@ -1,6 +1,8 @@
 package de.devsylum.mcmmogui
 
 import com.gmail.nossr50.locale.LocaleLoader
+import de.devsylum.mcmmogui.menu.KeptSettings
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Screens
 import de.devsylum.mcmmogui.menu.SkillMenu
@@ -22,10 +24,13 @@ class McmmoGuiPlugin : JavaPlugin() {
         private set
     lateinit var source: McmmoSource
         private set
+    lateinit var extras: McmmoExtras
+        private set
     lateinit var command: MenuCommand
         private set
     var redirecting = false
         private set
+    private lateinit var kept: KeptSettings
 
     override fun onEnable() {
         // Before anything touches mcMMO's classes: they can no longer be loaded once it is off
@@ -55,15 +60,19 @@ class McmmoGuiPlugin : JavaPlugin() {
         )
 
         source = McmmoSource(logger, mcmmo)
-        val menu = SkillMenu(this, source, platform, icons = config.getBoolean(ICONS, true))
+        extras = McmmoExtras(logger, mcmmo, source)
+        kept = KeptSettings(this, source, extras)
+        server.pluginManager.registerEvents(kept, this)
+        kept.start()
+        val menu = SkillMenu(this, source, extras, platform, icons = config.getBoolean(ICONS, true), switching = kept::switching, switched = kept::chosen)
         server.pluginManager.registerEvents(menu, this)
         platform.listenClicks(this, menu::onClick)
         redirecting = config.getBoolean(REDIRECT, true)
-        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source), this)
+        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source, extras), this)
 
         val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
         val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
-        command = MenuCommand(menu, source, platform, updates)
+        command = MenuCommand(menu, source, extras, platform, updates)
         val own = checkNotNull(getCommand(MenuCommand.NAME)) { "plugin.yml has no /${MenuCommand.NAME}" }
         own.setExecutor(command)
         own.tabCompleter = command
@@ -79,6 +88,10 @@ class McmmoGuiPlugin : JavaPlugin() {
         // /skills update asks Modrinth either way
         if (config.getBoolean(UPDATES_CHECK, true)) updates.start()
         metrics(mcmmo)
+    }
+
+    override fun onDisable() {
+        if (::kept.isInitialized) kept.saveAll()
     }
 
     /** As plugin.yml lists them: Bukkit drops an alias another plugin has from the command's own list. */

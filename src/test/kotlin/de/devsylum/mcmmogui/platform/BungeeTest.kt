@@ -67,18 +67,42 @@ class BungeeTest {
     }
 
     @Test
+    fun `a treasure view - mob heads with their texture, tinted potions and hovers arrive as Adventure wrote them`() {
+        val items = listOf(
+            de.devsylum.mcmmogui.menu.TreasureItem("zombie_head", "item.minecraft.zombie_head", chance = 2.0),
+            de.devsylum.mcmmogui.menu.TreasureItem("splash_potion", "item.minecraft.splash_potion.effect.healing", chance = 1.0, tint = 0xF82423),
+            de.devsylum.mcmmogui.menu.TreasureItem("bone", "item.minecraft.bone", chance = 50.0),
+        )
+        val kind = de.devsylum.mcmmogui.menu.TreasureKind.SHAKE
+        val page = de.devsylum.mcmmogui.menu.TreasurePage(
+            kind, "Shake", 4, 8, 400, 500, 35.0, listOf(de.devsylum.mcmmogui.menu.TreasureRow(Component.translatable("entity.minecraft.zombie"), items = items)),
+        )
+        val screen = de.devsylum.mcmmogui.menu.Extras.treasures(page, words, bedrock = false, clicks, de.devsylum.mcmmogui.menu.Nav.Overview)
+        everyComponent(screen).forEach(::assertSame)
+        val json = SPIGOT_JSON.toString(Bungee.component(screen.body.last().text))
+        assertEquals(true, json.contains("\"properties\""), json)
+    }
+
+    @Test
     fun `a dialog - buttons with their custom clicks, a notice without buttons`() {
+        // The own overview: Done is its exit action, in the footer
         val screen = Screens.overview(Overview(300, null, skills), words, bedrock = false, clicks)
         val dialog = assertIs<MultiActionDialog>(Bungee.dialog(screen))
         assertEquals(screen.columns, dialog.columns())
         assertEquals(screen.buttons.size, dialog.actions().size)
         assertEquals(screen.buttons.map { it.key.asString() }, dialog.actions().map { (it.action() as CustomClickAction).id() })
-        assertEquals(screen.exit!!.key.asString(), (dialog.exitAction().action() as CustomClickAction).id())
+        assertEquals(de.devsylum.mcmmogui.menu.Nav.Close, screen.exit!!.nav)
+        assertEquals(screen.exit.key.asString(), (dialog.exitAction()!!.action() as CustomClickAction).id())
         assertEquals(DialogBase.AfterAction.NONE, dialog.base.afterAction())
         assertEquals(screen.body.map { it.width }, dialog.base.body().map { (it as PlainMessageBody).width() })
 
-        val notice = assertIs<NoticeDialog>(Bungee.dialog(Screen(Component.text("t"), emptyList(), emptyList(), 1, screen.exit)))
-        assertEquals(screen.exit.key.asString(), (notice.action().action() as CustomClickAction).id())
+        // A screen with an exit gets it as the exit action, beside its buttons or alone as a notice
+        val done = screen.buttons.last()
+        val withExit = assertIs<MultiActionDialog>(Bungee.dialog(screen.copy(buttons = screen.buttons.dropLast(1), exit = done)))
+        assertEquals(screen.buttons.size - 1, withExit.actions().size)
+        assertEquals(done.key.asString(), (withExit.exitAction().action() as CustomClickAction).id())
+        val notice = assertIs<NoticeDialog>(Bungee.dialog(Screen(Component.text("t"), emptyList(), emptyList(), 1, done)))
+        assertEquals(done.key.asString(), (notice.action().action() as CustomClickAction).id())
     }
 
     @Test

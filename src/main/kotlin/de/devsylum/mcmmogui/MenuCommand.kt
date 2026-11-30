@@ -1,6 +1,7 @@
 package de.devsylum.mcmmogui
 
 import de.devsylum.mcmmogui.menu.McmmoSkills
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.SkillMenu
@@ -21,6 +22,7 @@ import java.util.Locale
 class MenuCommand(
     private val menu: SkillMenu,
     private val source: McmmoSource,
+    private val extras: McmmoExtras,
     private val platform: Platform,
     private val updates: UpdateChecker,
 ) : CommandExecutor, TabCompleter {
@@ -32,30 +34,23 @@ class MenuCommand(
         }
         val player = sender as? Player ?: run {
             if (args.singleOrNull().equals(SelfCheck.ARGUMENT, ignoreCase = true)) {
-                SelfCheck(source, platform).run { platform.send(sender, text(it)) }
+                SelfCheck(source, extras, platform).run { platform.send(sender, text(it)) }
             } else {
                 platform.send(sender, text(source.noConsole(), NamedTextColor.RED))
             }
             return true
         }
-        menu.open(player, target(args))
+        when (val route = route(args.toList(), { source.match(it)?.name }, { source.match(it)?.takeUnless(McmmoSkills::isChild)?.name })) {
+            is Route.Open -> menu.open(player, route.nav)
+            Route.NotASkill -> platform.send(player, text(source.invalidSkill(), NamedTextColor.RED))
+            Route.NoPlayer -> platform.send(player, source.usage("$label $INSPECT", source.playerWord()))
+        }
         return true
     }
 
     /** For anyone else, as for a player named "update", it is a player's name. */
     private fun isUpdate(sender: CommandSender, args: Array<out String>) =
         args.size == 1 && args[0].equals(UpdateChecker.ARGUMENT, ignoreCase = true) && sender.hasPermission(UpdateChecker.PERMISSION)
-
-    /** A skill's name and `top` win over a player's name. */
-    private fun target(args: Array<out String>): Nav {
-        val first = args.firstOrNull() ?: return Nav.Overview
-        if (first.equals(TOP, ignoreCase = true)) {
-            val skill = args.getOrNull(1)?.let(source::match)?.takeUnless(McmmoSkills::isChild)
-            return Nav.Top(skill?.name, Nav.Overview)
-        }
-        source.match(first)?.let { return Nav.Skill(it.name) }
-        return if (args.size == 1) Nav.Player(first, Nav.Overview) else Nav.Overview
-    }
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String> {
         if (!sender.hasPermission(PERMISSION)) return emptyList()
@@ -65,10 +60,13 @@ class MenuCommand(
             0, 1 -> {
                 val typed = args.firstOrNull()?.lowercase(locale) ?: ""
                 val admin = if (sender.hasPermission(UpdateChecker.PERMISSION)) listOf(UpdateChecker.ARGUMENT) else emptyList()
-                (listOf(TOP) + allNames(locale) + admin).filter { it.startsWith(typed) } +
-                    players(sender).filter { it.lowercase(locale).startsWith(typed) }
+                (listOf(TOP, INSPECT) + KEYWORDS + allNames(locale) + admin).filter { it.startsWith(typed) }
             }
-            2 -> if (args[0].equals(TOP, ignoreCase = true)) boards.filter { it.startsWith(args[1].lowercase(locale)) } else emptyList()
+            2 -> when {
+                args[0].equals(TOP, ignoreCase = true) -> boards.filter { it.startsWith(args[1].lowercase(locale)) }
+                args[0].equals(INSPECT, ignoreCase = true) -> players(sender).filter { it.lowercase(locale).startsWith(args[1].lowercase(locale)) }
+                else -> emptyList()
+            }
             else -> emptyList()
         }
     }
@@ -85,5 +83,35 @@ class MenuCommand(
         const val NAME = "skills"
         const val PERMISSION = "mcmmo-gui.command"
         private const val TOP = "top"
+        const val INSPECT = "inspect"
+        const val SETTINGS = "settings"
+        val KEYWORDS = listOf(SETTINGS)
+
+        /**
+         * English, as `top`. « Back goes where it would from the menu: the overview.
+         */
+        fun keyword(word: String): Nav? = when (word.lowercase(Locale.ROOT)) {
+            SETTINGS -> Nav.Preferences(Nav.Overview)
+            else -> null
+        }
+
+        /**
+         * What `/skills` with [args] opens: nothing, the overview; a keyword; `top` with an optional skill; `inspect`
+         * with a player's name; a skill's name. [skill] and [board] turn a typed name into mcMMO's skill name, [board]
+         * only for skills that have a leaderboard. Anything else is no skill, and `inspect` alone names no player.
+         */
+        fun route(args: List<String>, skill: (String) -> String?, board: (String) -> String?): Route {
+            val first = args.firstOrNull() ?: return Route.Open(Nav.Overview)
+            keyword(first)?.let { return Route.Open(it) }
+            if (first.equals(TOP, ignoreCase = true)) return Route.Open(Nav.Top(args.getOrNull(1)?.let(board), Nav.Overview))
+            if (first.equals(INSPECT, ignoreCase = true)) return args.getOrNull(1)?.let { Route.Open(Nav.Player(it, Nav.Overview)) } ?: Route.NoPlayer
+            return skill(first)?.let { Route.Open(Nav.Skill(it)) } ?: Route.NotASkill
+        }
+    }
+
+    sealed interface Route {
+        data class Open(val nav: Nav) : Route
+        data object NotASkill : Route
+        data object NoPlayer : Route
     }
 }

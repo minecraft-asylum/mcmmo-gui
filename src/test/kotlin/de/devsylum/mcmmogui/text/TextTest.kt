@@ -85,4 +85,57 @@ class TextTest {
         }
         assertNull(Sprites.of("no_such_item"))
     }
+
+    @Test
+    fun `chances - up to two decimals, never zero for one above nothing, in the language's format`() {
+        assertEquals("3,5 %", Format.chance(3.5))
+        assertEquals("0,01 %", Format.chance(0.01))
+        assertEquals("0,01 %", Format.chance(0.0001))
+        assertEquals("8,61 %", Format.chance(8.6125))
+        assertEquals("0 %", Format.chance(0.0))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("2.75 %", Format.chance(2.75))
+    }
+
+    @Test
+    fun `odds - two significant figures, 1 in 1 for a sure thing`() {
+        assertEquals(12, Format.odds(8.61))
+        assertEquals(12_000, Format.odds(0.1 / 12))
+        assertEquals(760, Format.odds(0.1316))
+        assertEquals(1, Format.odds(100.0))
+        assertEquals(2, Format.odds(50.0))
+        assertEquals(0, Format.odds(0.0))
+        assertEquals("1\u00A0von\u00A012.000", Format.oneIn(0.1 / 12))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("1\u00A0in\u00A012,000", Format.oneIn(0.1 / 12))
+    }
+
+    @Test
+    fun `odds never break across a line, in any bundled language`() {
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            val odds = Format.oneIn(0.1 / 12)
+            assertTrue(' ' !in odds, "$name: $odds")
+        }
+        Texts.current = Texts.load(java.util.Locale.US)
+    }
+
+    @Test
+    fun `rates and durations - the plugin's decimal sign, mcMMO's 1_5x not copied`() {
+        assertEquals("×1,5", Format.rate(1.5))
+        assertEquals("×2", Format.rate(2.0))
+        assertEquals("×1,1", Format.rate(1.1000000238418579))
+        // The units are the locale's
+        assertEquals("1 Std. 20 Min.", Format.duration(80 * 60_000L))
+        assertEquals("5 Min.", Format.duration(5 * 60_000L + 59_000))
+        assertEquals("2 Std.", Format.duration(120 * 60_000L))
+        assertEquals("2 Tg. 3 Std.", Format.duration((51 * 60 + 7) * 60_000L))
+        assertEquals("3 Tg.", Format.duration(72 * 60 * 60_000L))
+        assertEquals("50 %", Format.wholePercent(50))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("×1.5", Format.rate(1.5))
+        assertEquals("1 h 20 min", Format.duration(80 * 60_000L))
+        assertEquals("2 d 3 h", Format.duration((51 * 60 + 7) * 60_000L))
+        assertEquals("1,234 d", Format.duration(1234L * 24 * 60 * 60_000L))
+    }
 }

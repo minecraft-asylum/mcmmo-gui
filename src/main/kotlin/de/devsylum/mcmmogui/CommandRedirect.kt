@@ -3,6 +3,7 @@ package de.devsylum.mcmmogui
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nodes
@@ -27,7 +28,10 @@ class CommandRedirect(
     private val plugin: Plugin,
     private val menu: SkillMenu,
     private val source: McmmoSource,
+    private val extras: McmmoExtras,
 ) : Listener {
+
+    private val from23 = extras.from23
 
     private val skills = object : Redirect.Skills {
         // Only the skills the menu shows (McmmoSource.skills): a command mcMMO declares but doesn't run stays its own
@@ -42,7 +46,7 @@ class CommandRedirect(
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onCommand(event: PlayerCommandPreprocessEvent) {
         val player = event.player
-        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }) { true } ?: return
+        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }, from23) { true } ?: return
         event.isCancelled = true
         val open = Runnable { if (player.isOnline) menu.open(player, hit.nav) }
         if (Bukkit.isPrimaryThread()) open.run() else Bukkit.getScheduler().runTask(plugin, open)
@@ -65,5 +69,12 @@ class CommandRedirect(
         return command.name.lowercase(Locale.ENGLISH)
     }
 
-    private fun mayRun(player: Player, name: String): Boolean = mcMMO.p.getCommand(name)?.testPermissionSilent(player) == true
+    /**
+     * `/mmoxpbar` opens Settings only where its XP-bar switch is shown (Experience_Bars on, the bars' state
+     * readable), else mcMMO answers it.
+     */
+    private fun mayRun(player: Player, name: String): Boolean = source.mayRun(player, name) && when (name) {
+        Redirect.MMOXPBAR -> source.profile(player)?.let { extras.switches(player, it).xpBars != null } == true
+        else -> true
+    }
 }

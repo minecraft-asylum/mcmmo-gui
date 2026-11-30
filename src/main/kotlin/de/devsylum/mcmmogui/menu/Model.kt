@@ -23,14 +23,21 @@ data class SkillEntry(
     val enabled: Boolean = true,
     // Null when unranked or not loaded
     val rank: Int? = null,
+    // The viewer's own, not a child skill, below its level cap, and only while a boost applies to it
+    val boost: SkillBoost? = null,
+    // The viewer's own skill with a super ability, while the viewer has abilities switched off (/mcability)
+    val abilitiesOff: Boolean = false,
 )
 
-/** [player] null: the viewer's own. */
+/** [player] null: the viewer's own. [boosts] and [settings]: the viewer's own only. */
 data class Overview(
     val power: Int,
     val powerRank: Int?,
     val skills: List<SkillEntry>,
     val player: String? = null,
+    val boosts: Boosts? = null,
+    // Whether "Settings" has a switch to show
+    val settings: Boolean = false,
 )
 
 data class Ability(
@@ -57,6 +64,9 @@ data class SkillPage(
     val hiddenName: String = Screens.HIDDEN,
     // Null: the viewer's own
     val player: String? = null,
+    // The treasure views this page links to, with mcMMO's name for each; the viewer's own page only
+    val treasures: List<Pair<TreasureKind, String>> = emptyList(),
+    val boosts: Boosts? = null,
 )
 
 data class GuidePage(
@@ -166,3 +176,153 @@ object Boards {
         marked = marked != null && name.equals(marked, ignoreCase = true),
     )
 }
+
+/**
+ * The treasure views, each reached from its skill's page ([skillId]). [subSkill] is mcMMO's SubSkillType name.
+ * [byRank]: what can drop follows the sub-skill's rank (Fishing's loot tier, Shake's chance); otherwise each
+ * treasure has a level of its own.
+ */
+enum class TreasureKind(val subSkill: String, val skillId: String, val byRank: Boolean, val icon: String) {
+    FISHING("FISHING_TREASURE_HUNTER", "FISHING", true, "fishing_rod"),
+    SHAKE("FISHING_SHAKE", "FISHING", true, "lead"),
+    ARCHAEOLOGY("EXCAVATION_ARCHAEOLOGY", "EXCAVATION", false, "brush"),
+    HYLIAN_LUCK("HERBALISM_HYLIAN_LUCK", "HERBALISM", false, "poppy"),
+    ;
+
+    companion object {
+        fun of(skillId: String): List<TreasureKind> = entries.filter { it.skillId == skillId }
+    }
+}
+
+/**
+ * What the menu keeps of one of mcMMO's treasures: copied on the main thread, never the stack itself, which mcMMO
+ * changes after every catch. [id]: the item's key ("diamond_sword"), for its sprite. [translationKey]: the name the
+ * client gives that very item, a potion's with its effect ("item.minecraft.splash_potion.effect.healing").
+ */
+data class TreasureItem(
+    val id: String,
+    val translationKey: String,
+    val amount: Int = 1,
+    val customName: String? = null,
+    // Its own chance in percent, where every item rolls apart; null where the row's rate is shared evenly (Fishing)
+    val chance: Double? = null,
+    // A potion's or tipped arrow's colour (RGB), which Minecraft tints its sprite with
+    val tint: Int? = null,
+)
+
+/**
+ * A rarity (Fishing), or what the items come from: a mob (Shake), blocks (Archaeology), plants (Hylian Luck). Where
+ * several blocks give the same, [name] is one of them and [others] the rest, which only the row's own list names.
+ * [group]: the name mcMMO's config gives those blocks together (Hylian Luck's "Pots"), shown instead of [name].
+ */
+data class TreasureRow(
+    val name: net.kyori.adventure.text.Component,
+    val color: net.kyori.adventure.text.format.TextColor? = null,
+    // Fishing: the rarity's share of catches, split evenly among its items
+    val rate: Double? = null,
+    val items: List<TreasureItem>,
+    val others: List<net.kyori.adventure.text.Component> = emptyList(),
+    val group: net.kyori.adventure.text.Component? = null,
+)
+
+/**
+ * The viewer's own rank or level only. [rank] is the one shown: below the first, the first, with [unlockLevel] the
+ * level it comes at. [maxRank] 0: a view by level. [nextLevel]: the next rank's, or the next treasure's.
+ * [chance]: Fishing of catches, Shake of mobs reeled in, Hylian Luck of plants broken; Archaeology rolls every
+ * treasure on its own (null).
+ */
+data class TreasurePage(
+    val kind: TreasureKind,
+    val name: String,
+    val rank: Int,
+    val maxRank: Int,
+    val level: Int,
+    val nextLevel: Int?,
+    val chance: Double?,
+    val rows: List<TreasureRow>,
+    val unlockLevel: Int? = null,
+)
+
+/** mcMMO's personal switches; null where the switch is hidden (no permission, off on the server, older mcMMO). */
+data class Switches(
+    val abilities: Boolean? = null,
+    val notifications: Boolean? = null,
+    val sound: Boolean? = null,
+    val xpBars: Boolean? = null,
+    // Abilities ready only while sneaking (Abilities.Activation.Only_Activate_When_Sneaking)
+    val sneakOnly: Boolean = false,
+    // mcMMO reminds a player with messages off once an hour (Feedback.PlayerTips)
+    val reminder: Boolean = false,
+) {
+    val any: Boolean get() = listOfNotNull(abilities, notifications, sound, xpBars).isNotEmpty()
+}
+
+/** What a button runs: one of mcMMO's own commands, as the player. Shared with the party menus. */
+sealed interface Action {
+    /** Without the slash; run namespaced, `mcmmo:<command>`. */
+    val command: String
+
+    data object Abilities : Action {
+        override val command = "mcability"
+    }
+
+    data object Notifications : Action {
+        override val command = "mcnotify"
+    }
+
+    data object LevelUpSound : Action {
+        override val command = "mclevelupsound"
+    }
+
+    /** Off: `disable`; on: `reset`, which also clears per-skill show choices (mcMMO can't put one skill back). */
+    data class XpBars(val on: Boolean) : Action {
+        override val command = "mmoxpbar " + if (on) "reset" else "disable"
+    }
+}
+
+/**
+ * XP boosts as they stand for the viewer. [rates]: each non-child skill's /xprate rate (by skill name, in the
+ * menu's order); any rate other than [normal], the rate the server started with, is a boost, and an XP event while
+ * mcMMO has one [announced] (`/xprate <rate> false` changes a rate without one). [perks]: each skill's
+ * XP perk, 1.0 for none. [since]: how long the event has run (mcMMO 2.3.000+). [luck]: the skills the Lucky perk
+ * covers. [cooldown]: percent shorter; [endurance]: seconds longer.
+ */
+data class Boosts(
+    val rates: Map<String, Double> = emptyMap(),
+    val normal: Double = 1.0,
+    val announced: Boolean = true,
+    val since: Long? = null,
+    val perks: Map<String, Double> = emptyMap(),
+    val luck: List<String> = emptyList(),
+    val cooldown: Int? = null,
+    val endurance: Int? = null,
+    // mcMMO's names: Perks.XP.Name, Perks.Lucky.Name, Perks.Cooldowns.Name, Perks.ActivationTime.Name
+    val names: PerkNames = PerkNames(),
+) {
+    val event: Boolean get() = rates.values.any { it != normal }
+    val xpPerk: Boolean get() = perks.values.any { it != 1.0 }
+
+    /** What a skill gains: the event's rate where one runs, times the perk. */
+    fun together(skill: String): Double = (rates[skill] ?: normal) * (perks[skill] ?: 1.0)
+
+    /** For one skill's line: null when nothing applies to it. */
+    fun of(skill: String): SkillBoost? {
+        val rate = rates[skill]?.takeIf { it != normal }
+        val perk = perks[skill]?.takeIf { it != 1.0 }
+        if (rate == null && perk == null) return null
+        return SkillBoost(rate, perk, (rate ?: normal) * (perk ?: 1.0), rate != null && rate < normal, announced)
+    }
+}
+
+data class PerkNames(
+    val xp: String = "Experience",
+    val lucky: String = "Luck",
+    val cooldowns: String = "Fast Recovery",
+    val activation: String = "Endurance",
+)
+
+/**
+ * [event]: the /xprate rate, where it differs from normal; [perk]: the XP perk; [total]: what the XP line says.
+ * [announced]: the rate is an XP event mcMMO announced, not a quiet change.
+ */
+data class SkillBoost(val event: Double?, val perk: Double?, val total: Double, val belowNormal: Boolean = false, val announced: Boolean = true)
