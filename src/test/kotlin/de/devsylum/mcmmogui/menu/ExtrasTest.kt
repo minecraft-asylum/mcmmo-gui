@@ -262,9 +262,9 @@ class ExtrasTest {
         val hylian = archaeology.copy(kind = TreasureKind.HYLIAN_LUCK, name = "Hylian Glück", chance = 2.5, level = 5, unlockLevel = 10, nextLevel = null)
         val lines = body(Extras.treasures(hylian, words, bedrock = false, clicks, Nav.Overview)).split("\n")
         assertEquals("Level-Voraussetzung: 10", lines[0])
-        assertEquals("Ein Schatz in 2,5 % der Pflanzen, die du mit einem Schwert abbaust (etwa 1\u00A0von\u00A040)", lines[1])
+        assertEquals("Schatzchance mit dem Schwert: 2,5 % (etwa 1\u00A0von\u00A040)", lines[1])
         Texts.current = Texts.load(java.util.Locale.US)
-        assertEquals("A treasure in 2.5 % of the plants you break with a sword (about 1\u00A0in\u00A040)", plain(Extras.summary(hylian)!!))
+        assertEquals("Treasure chance with a sword: 2.5 % (about 1\u00A0in\u00A040)", plain(Extras.summary(hylian)!!))
     }
 
     /** White for every number a treasure view gives: the item's chance, the rarity's share, the odds. */
