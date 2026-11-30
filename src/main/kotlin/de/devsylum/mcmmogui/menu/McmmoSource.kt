@@ -2,7 +2,6 @@ package de.devsylum.mcmmogui.menu
 
 import com.gmail.nossr50.commands.skills.SkillCommand
 import com.gmail.nossr50.api.ExperienceAPI
-import com.gmail.nossr50.config.experience.ExperienceConfig
 import com.gmail.nossr50.datatypes.player.McMMOPlayer
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
@@ -15,6 +14,7 @@ import com.gmail.nossr50.util.commands.CommandUtils
 import com.gmail.nossr50.util.player.UserManager
 import com.gmail.nossr50.util.skills.RankUtils
 import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.McmmoVersion
 import de.devsylum.mcmmogui.text.Guide
 import de.devsylum.mcmmogui.text.Legacy
 import de.devsylum.mcmmogui.text.Sprites
@@ -30,7 +30,10 @@ import java.util.logging.Logger
  * The only class that talks to mcMMO. Main thread, except [readRanks], [readPage] and [readProfile], which ask the
  * database and must run off it.
  */
-class McmmoSource(private val logger: Logger) {
+class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
+
+    /** mcMMO before 2.3.000, whose skill names [name] works around. */
+    private val before23 = !McmmoVersion.atLeast(mcmmoVersion, "2.3.000")
 
     private val tools: SkillTools get() = mcMMO.p.skillTools
 
@@ -55,7 +58,10 @@ class McmmoSource(private val logger: Logger) {
      * [player] and [mmo] are null for a player read from the database: then every skill and ability counts as theirs,
      * as /inspect lists an offline player's, and there are no stats or cooldown.
      */
-    class Subject(val name: String, val profile: PlayerProfile, val player: Player?, val mmo: McMMOPlayer?)
+    class Subject(val name: String, val profile: PlayerProfile, val player: Player?, val mmo: McMMOPlayer?) {
+        /** mcMMO couldn't count this player's XP to the next level ([xpToNext]); not asked again for them. */
+        internal var xpUnknown = false
+    }
 
     fun own(player: Player, mmo: McMMOPlayer) = Subject(player.name, mmo.profile, player, mmo)
 
@@ -94,27 +100,34 @@ class McmmoSource(private val logger: Logger) {
     }
 
     /**
-     * With the cumulative curve, mcMMO counts XP against the power level. Before 2.3.000 it asks the online player for
-     * it and throws for anyone who isn't; 2.3 sums the profile's levels then, as here.
+     * Null when mcMMO can't count it. Workaround for mcMMO 2.2 with Experience_Formula.Cumulative_Curve on: its
+     * getXpToLevel asks the online player for the power level, and for anyone who isn't online it logs a warning and
+     * throws a NullPointerException (2.3 counts the profile's levels instead). The screen then goes without the XP line,
+     * and mcMMO isn't asked again for that player, so it warns once, not once per skill.
      */
-    private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int {
-        val config = ExperienceConfig.getInstance()
-        // Despite its name, getOfflinePlayer(name) is the quiet getPlayer(name): the loaded player if online, else null,
-        // without the warning getPlayer(name) logs. That is the player getXpToLevel asks for the power level. Not
-        // `subject.player`, which is null for an online player read from the database, whose power level mcMMO counts
-        // over the skills they may use only.
-        val online = UserManager.getOfflinePlayer(subject.name) != null
-        if (!config.cumulativeCurveEnabled || online) return subject.profile.getXpToLevel(skill)
-        val power = SkillTools.NON_CHILD_SKILLS.sumOf { subject.profile.getSkillLevel(it) }
-        return mcMMO.getFormulaManager().getXPtoNextLevel(power, config.formulaType)
+    private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int? {
+        if (subject.xpUnknown) return null
+        return try {
+            subject.profile.getXpToLevel(skill)
+        } catch (_: NullPointerException) {
+            subject.xpUnknown = true
+            null
+        }
     }
 
-    /** [SkillNames.name]: as mcMMO 2.3 names a skill, also on 2.2. */
-    fun name(skill: PrimarySkillType): String = SkillNames.name(skill.name) { LocaleLoader.getString(it) }
+    fun name(skill: PrimarySkillType): String = Legacy.strip(
+        // Workaround for mcMMO 2.2, whose getLocalizedSkillName reads the chat headers' name, in capitals (MINING):
+        // the key 2.3's reads
+        if (before23) LocaleLoader.getString("Overhaul.Name." + capitalized(skill)) else tools.getLocalizedSkillName(skill),
+    )
 
-    /** [SkillNames.match], among the skills this mcMMO runs. */
-    fun match(typed: String): PrimarySkillType? =
-        SkillNames.match(typed, skills().map { it.name }) { LocaleLoader.getString(it) }?.let(PrimarySkillType::valueOf)
+    /**
+     * As /mctop reads a skill: English, the locale's name, or the enum name; only the skills this mcMMO runs. On mcMMO
+     * 2.2, matchSkill warns in the console for a name that is no skill, as in `/skills <player>`.
+     */
+    fun match(name: String): PrimarySkillType? =
+        (PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name))
+            ?.takeIf(::hasCommand)
 
     /** The skills this mcMMO runs here, in enum order. */
     fun skills(): List<PrimarySkillType> = PrimarySkillType.entries.filter(::hasCommand)
@@ -341,7 +354,9 @@ class McmmoSource(private val logger: Logger) {
     /** McmmoReleasesTest checks every key the menu reads in each mcMMO release: add a new key there too. */
     private fun text(key: String, vararg args: Any): String = Legacy.strip(LocaleLoader.getString(key, *args)).trim()
 
-    private fun capitalized(skill: PrimarySkillType): String = SkillNames.capitalized(skill.name)
+    /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys. */
+    private fun capitalized(skill: PrimarySkillType): String =
+        skill.toString().lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
 
     fun matchedName(typed: String): String = optional("name matching", typed) { CommandUtils.getMatchedPlayerName(typed) }
 
@@ -376,34 +391,6 @@ class McmmoSource(private val logger: Logger) {
         private val PLACEHOLDER_NAMES = listOf("_INVALID_OLD_USERNAME_", "_INVALID_OLD_USERNAME_'")
 
         private val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
-    }
-}
-
-/** How mcMMO's locale names a skill, by its enum name ([id], `MINING`) and mcMMO's [locale] (LocaleLoader.getString). */
-object SkillNames {
-
-    /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys: `Mining`. */
-    fun capitalized(id: String): String = id.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }
-
-    /** The name mcMMO 2.3's SkillTools.getLocalizedSkillName returns. */
-    fun shownKey(id: String): String = "Overhaul.Name." + capitalized(id)
-
-    /** The chat headers' name, which 2.2's getLocalizedSkillName returns, in capitals in most locales (MINING). */
-    fun headerKey(id: String): String = capitalized(id) + ".SkillName"
-
-    /** As mcMMO 2.3 names a skill, also on 2.2; [capitalized] if the locale has no name for it. */
-    fun name(id: String, locale: (String) -> String): String =
-        locale(shownKey(id)).takeUnless(Legacy::missing)?.let(Legacy::strip) ?: capitalized(id)
-
-    /**
-     * As /mctop reads a skill (SkillTools.matchSkill: the enum name, then the headers' name), and by the [name] the
-     * menu shows; colour codes and case aside. Not matchSkill itself: before 2.3.000 it warns in the console for
-     * every name that is no skill, as in each `/skills <player>`.
-     */
-    fun match(typed: String, ids: List<String>, locale: (String) -> String): String? {
-        fun named(name: String) = !Legacy.missing(name) && Legacy.strip(name).trim().equals(typed, ignoreCase = true)
-        return ids.firstOrNull { it.equals(typed, ignoreCase = true) }
-            ?: ids.firstOrNull { id -> named(locale(headerKey(id))) || named(name(id, locale)) }
     }
 }
 

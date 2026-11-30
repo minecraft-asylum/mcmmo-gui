@@ -295,6 +295,14 @@ class ScreensTest {
     }
 
     @Test
+    fun `XP mcMMO can't count - the level alone, no bar, on the page and in the tooltip`() {
+        val mining = skills[4].copy(xpToNext = null, xpGain = "Erze und Steine abbauen")
+        val screen = Screens.skill(SkillPage(mining, emptyList(), "Fähigkeiten", "Statistiken", emptyList(), null, 2), words, false, clicks)
+        assertEquals(listOf("Level 996 · Platz 5", "Erze und Steine abbauen"), plain(screen.body.first().text).split('\n'))
+        assertEquals(listOf("Bergbau", "Level 996", "Erze und Steine abbauen", "Platz 5"), plain(Screens.skillTooltip(mining, words)).split('\n'))
+    }
+
+    @Test
     fun `the level line - the plugin's own, in English too, the level alone at the cap`() {
         assertEquals("Level 996 · 1.234 / 4.567 XP", Screens.levelXp(996, 1234, 4567))
         assertEquals("Level 1.000", Screens.levelXp(1000, 0, 0))

@@ -1,6 +1,5 @@
 package de.devsylum.mcmmogui
 
-import de.devsylum.mcmmogui.menu.SkillNames
 import java.io.DataInputStream
 import java.io.File
 import java.lang.reflect.Constructor
@@ -247,7 +246,7 @@ class LinkageTest {
             val skills = Class.forName("com.gmail.nossr50.datatypes.skills.PrimarySkillType", false, loader)
                 .fields.filter { it.isEnumConstant }.map { it.name }
             for (skill in skills) {
-                val name = "com.gmail.nossr50.commands.skills." + SkillNames.capitalized(skill) + "Command"
+                val name = "com.gmail.nossr50.commands.skills." + skill.lowercase().replaceFirstChar(Char::uppercaseChar) + "Command"
                 assertTrue(command.isAssignableFrom(Class.forName(name, false, loader)), "mcMMO $version: $name")
             }
         }

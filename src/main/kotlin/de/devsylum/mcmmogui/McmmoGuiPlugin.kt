@@ -47,7 +47,7 @@ class McmmoGuiPlugin : JavaPlugin() {
                 (if (Screens.features.objects) "" else ", without icons and heads (Minecraft 1.21.9+ draws them)"),
         )
 
-        source = McmmoSource(logger)
+        source = McmmoSource(logger, mcmmo)
         val menu = SkillMenu(this, source, platform, icons = config.getBoolean(ICONS, true))
         server.pluginManager.registerEvents(menu, this)
         platform.listenClicks(this, menu::onClick)
@@ -115,10 +115,13 @@ class McmmoGuiPlugin : JavaPlugin() {
 object McmmoVersion {
     const val MINIMUM = "2.2.040"
 
-    fun supported(version: String): Boolean {
+    fun supported(version: String): Boolean = atLeast(version, MINIMUM)
+
+    /** A version mcMMO doesn't write as numbers counts as new enough. */
+    fun atLeast(version: String, minimum: String): Boolean {
         val numbers = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(version)?.groupValues?.drop(1)?.map { it.toInt() } ?: return true
-        val minimum = MINIMUM.split('.').map { it.toInt() }
-        for (i in 0 until 3) if (numbers[i] != minimum[i]) return numbers[i] > minimum[i]
+        val floor = minimum.split('.').map { it.toInt() }
+        for (i in 0 until 3) if (numbers[i] != floor[i]) return numbers[i] > floor[i]
         return true
     }
 }

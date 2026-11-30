@@ -4,7 +4,6 @@ import de.devsylum.mcmmogui.LinkageTest
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What the menu reads from mcMMO's locale, in each release build.gradle.kts links against (2.2.040, 2.2.054, 2.3.002). */
@@ -25,13 +24,14 @@ class McmmoReleasesTest {
 
     private val releases = LinkageTest.mcmmo().map { (version, path) -> Release(version, path) }
 
-    private fun capitalized(id: String) = SkillNames.capitalized(id)
+    /** As McmmoSource writes a skill in mcMMO's locale keys: `Mining`. */
+    private fun capitalized(id: String) = id.lowercase().replaceFirstChar(Char::uppercaseChar)
 
     private val children = setOf("SALVAGE", "SMELTING")
 
     /**
      * McmmoSource, Words and the refusals: mcMMO's LocaleLoader falls back to en_US for any key a locale lacks. Written
-     * out by hand, so a key the menu starts reading belongs here too.
+     * out by hand, so a key the menu starts reading belongs here too. Overhaul.Name.<Skill>: McmmoSource.name on 2.2.
      */
     private val keys = listOf(
         "Profile.PendingLoad", "Commands.NoConsole", "Commands.XPGain.Child", "Effects.SubSkills.Overhaul",
@@ -46,7 +46,7 @@ class McmmoReleasesTest {
         for (release in releases) {
             val en = release.locale("en_US")
             val wanted = keys + release.skills.flatMap { id ->
-                listOf(SkillNames.shownKey(id), SkillNames.headerKey(id)) +
+                listOf("Overhaul.Name." + capitalized(id)) +
                     if (id in children) emptyList() else listOf("Commands.XPGain." + capitalized(id))
             }
             assertEquals(emptyList(), wanted.filterNot(en::containsKey), "mcMMO ${release.version}")
@@ -61,47 +61,20 @@ class McmmoReleasesTest {
         }
     }
 
+    /** McmmoSource.name's workaround for mcMMO 2.2, whose getLocalizedSkillName gives the chat headers' MINING. */
     @Test
-    fun `skills are named as mcMMO 2_3 names them, not in 2_2's capitals`() {
+    fun `the key McmmoSource names skills by on 2_2 is no all-capitals name`() {
         for (release in releases) {
+            val en = release.locale("en_US")
             for (locale in listOf("en_US", "de")) {
-                val en = release.locale("en_US")
                 val words = release.locale(locale)
-                fun get(key: String) = words.getProperty(key) ?: en.getProperty(key) ?: "!$key!"
                 for (id in release.skills) {
-                    val name = SkillNames.name(id, ::get)
-                    assertTrue(name.any(Char::isLowerCase) && !name.startsWith("!"), "mcMMO ${release.version} $locale $id: $name")
+                    val name = words.getProperty("Overhaul.Name." + capitalized(id)) ?: en.getProperty("Overhaul.Name." + capitalized(id))
+                    assertTrue(name != null && name.any(Char::isLowerCase), "mcMMO ${release.version} $locale $id: $name")
                 }
             }
-            val en = release.locale("en_US")
-            fun get(key: String) = en.getProperty(key) ?: "!$key!"
-            assertEquals("Mining", SkillNames.name("MINING", ::get), release.version)
-            assertEquals("Woodcutting", SkillNames.name("WOODCUTTING", ::get), release.version)
-            // What 2.2's getLocalizedSkillName returns
-            assertEquals("MINING", get(SkillNames.headerKey("MINING")), release.version)
-        }
-        // mcMMO's LocaleLoader answers a missing key as !key!
-        assertEquals("Mining", SkillNames.name("MINING") { "!$it!" })
-    }
-
-    @Test
-    fun `a skill is matched by its enum name and the locale's names, anything else by none`() {
-        for (release in releases) {
-            val en = release.locale("en_US")
-            for (locale in listOf("en_US", "de")) {
-                val words = release.locale(locale)
-                fun word(key: String) = words.getProperty(key) ?: en.getProperty(key) ?: "!$key!"
-                fun match(typed: String) = SkillNames.match(typed, release.skills, ::word)
-                assertEquals("MINING", match("mining"), "${release.version} $locale")
-                assertEquals("MINING", match("MINING"), "${release.version} $locale")
-                assertEquals("WOODCUTTING", match(word("Overhaul.Name.Woodcutting")), "${release.version} $locale")
-                assertEquals("WOODCUTTING", match(word("Woodcutting.SkillName")), "${release.version} $locale")
-                assertNull(match("NoSuchPlayerXyz"), "${release.version} $locale")
-                assertNull(match("all"), "${release.version} $locale")
-                assertNull(SkillNames.match("mining", release.skills - "MINING", ::word), "${release.version} $locale: a skill not run")
-            }
-            val de = release.locale("de")
-            assertEquals("Bergbau", de.getProperty("Overhaul.Name.Mining"), release.version)
+            assertEquals("Woodcutting", en.getProperty("Overhaul.Name.Woodcutting"), release.version)
+            assertEquals("Bergbau", release.locale("de").getProperty("Overhaul.Name.Mining"), release.version)
         }
     }
 }

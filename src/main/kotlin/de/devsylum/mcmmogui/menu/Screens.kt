@@ -189,9 +189,10 @@ object Screens {
             val parents = entry.parents.joinToString(SEPARATOR) { (name, lvl) -> "$name ${Format.number(lvl)}" }
             return listOfNotNull(text(level(entry.level)), xpGain, parents.ifEmpty { null }?.let { text(it, SOFT) })
         }
-        val fraction = Format.fraction(entry.xp, entry.xpToNext)
+        val needed = entry.xpToNext ?: return listOfNotNull(text(level(entry.level)), xpGain)
+        val fraction = Format.fraction(entry.xp, needed)
         return listOfNotNull(
-            text(levelXp(entry.level, entry.xp, entry.xpToNext)),
+            text(levelXp(entry.level, entry.xp, needed)),
             Component.textOfChildren(Format.bar(fraction), text(" " + Format.percent(fraction), SOFT)),
             xpGain,
         )

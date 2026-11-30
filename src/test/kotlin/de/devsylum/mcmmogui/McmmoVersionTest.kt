@@ -18,4 +18,14 @@ class McmmoVersionTest {
         // A version mcMMO doesn't write as numbers: not refused
         assertTrue(McmmoVersion.supported("dev"))
     }
+
+    @Test
+    fun `before 2_3_000, where McmmoSource names skills itself`() {
+        assertFalse(McmmoVersion.atLeast("2.2.040", "2.3.000"))
+        assertFalse(McmmoVersion.atLeast("2.2.054", "2.3.000"))
+        assertTrue(McmmoVersion.atLeast("2.3.000", "2.3.000"))
+        assertTrue(McmmoVersion.atLeast("2.3.002", "2.3.000"))
+        assertTrue(McmmoVersion.atLeast("2.10.000", "2.3.000"))
+        assertTrue(McmmoVersion.atLeast("dev", "2.3.000"))
+    }
 }

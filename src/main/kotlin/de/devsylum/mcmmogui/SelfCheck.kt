@@ -30,8 +30,6 @@ class SelfCheck(private val source: McmmoSource, private val platform: Platform)
         val ranks = step("places") { source.readRanks(NAME) }
         val words = step("mcMMO's words") { source.words() } ?: return finish(report)
         val tabs = step("leaderboard tabs") { source.tabs() } ?: emptyList()
-        // A name that is no skill, as in `/skills <player>`: mcMMO 2.2's matchSkill would warn in the console for it
-        step("skill matching") { source.match(NAME) }
         for (bedrock in listOf(false, true)) {
             screen("overview") { Screens.overview(source.overview(subject, ranks), words, bedrock, clicks) }
             screen("another player's overview") {
