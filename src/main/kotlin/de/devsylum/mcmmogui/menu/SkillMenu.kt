@@ -31,6 +31,8 @@ class SkillMenu(
     private val extras: McmmoExtras,
     private val platform: Platform,
     private val icons: Boolean = true,
+    // Told after a switch, to store what mcMMO now has
+    private val switched: (Player) -> Unit = {},
 ) : Listener {
 
     private val gate = ClickGate<Nav>()
@@ -162,6 +164,7 @@ class SkillMenu(
         if (!player.isOnline) return
         val now = extras.switches(player, mmo)
         if (now == before) return close(player)
+        switched(player)
         Extras.feedback(run.action, now)?.let { feedback[player.uniqueId] = Feedback(it) }
         open(player, run.then)
     }

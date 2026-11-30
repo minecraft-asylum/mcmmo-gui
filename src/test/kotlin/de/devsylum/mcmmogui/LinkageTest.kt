@@ -1,6 +1,7 @@
 package de.devsylum.mcmmogui
 
-import de.devsylum.mcmmogui.menu.McmmoExtras
+import de.devsylum.mcmmogui.menu.McmmoMembers
+import de.devsylum.mcmmogui.menu.TreasureMath
 import java.io.DataInputStream
 import java.io.File
 import java.lang.reflect.Constructor
@@ -13,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Every class file's references to the server APIs and mcMMO are looked up in the other supported versions. */
@@ -293,98 +295,130 @@ class LinkageTest {
         }
     }
 
-    /**
-     * McmmoSource.Reflection: a skill's stat lines, read from its command's protected members. Written out by hand, so
-     * a member Reflection starts reading belongs here too.
-     */
-    @Test
-    fun `the stat lines' members of mcMMO's SkillCommand are in every release linked against`() {
-        for ((version, path) in mcmmo()) {
-            val loader = loader(path)
-            fun type(name: String): Class<*> = Class.forName(name, false, loader)
-            val command = type("com.gmail.nossr50.commands.skills.SkillCommand")
-            val player = type("org.bukkit.entity.Player")
-            val float = Float::class.javaPrimitiveType
-            val boolean = Boolean::class.javaPrimitiveType
-            fun found(what: String, read: () -> Class<*>): Class<*> = try {
-                read()
-            } catch (e: ReflectiveOperationException) {
-                throw AssertionError("mcMMO $version: SkillCommand has no $what", e)
-            }
-            assertEquals(type("com.gmail.nossr50.datatypes.player.McMMOPlayer"), found("mmoPlayer") { command.getDeclaredField("mmoPlayer").type }, version)
-            found("permissionsCheck") { command.getDeclaredMethod("permissionsCheck", player).returnType }
-            found("dataCalculations") { command.getDeclaredMethod("dataCalculations", player, float).returnType }
-            assertEquals(List::class.java, found("statsDisplay") { command.getDeclaredMethod("statsDisplay", player, float, boolean, boolean).returnType }, version)
-        }
-    }
-
     @Test
     fun `the Spigot platform links against Spigot 26_3`() =
         assertEquals(emptyList(), missing("spigot", "spigotMax", listOf("org/bukkit/", "net/md_5/")))
 
-    /**
-     * McmmoExtras.Reflection: non-public fields mcMMO has no getter for, looked up the way the plugin looks them up.
-     * All are only read; a release without them hides the XP-bar switch, falls back to the rate captured at startup,
-     * or names Hylian Luck's rows by a block. Types by name: the YAML class is the linked Spigot API's own.
-     */
-    @Test
-    fun `the private fields McmmoExtras reads are in every release linked against`() {
-        val types = mapOf(
-            McmmoExtras.DISABLED_BARS to "java.util.HashSet",
-            McmmoExtras.ORIGINAL_XP_RATE to "double",
-            McmmoExtras.LOADED_YAML to "org.bukkit.configuration.file.YamlConfiguration",
-        )
-        assertEquals(McmmoExtras.FIELDS.toSet(), types.keys)
-        for ((version, path) in mcmmo() + gate()) {
-            val loader = loader(path)
-            for (member in McmmoExtras.FIELDS) {
-                val field = McmmoExtras.field(member, loader) ?: throw AssertionError("mcMMO $version: no $member")
-                assertEquals(types[member], field.type.name, "mcMMO $version: $member")
-            }
-        }
-    }
-
     private fun gate(): Map<String, String> = System.getProperties().stringPropertyNames()
         .filter { it.startsWith("linkage.gate.mcmmo") }.associate { it.removePrefix("linkage.gate.mcmmo") to System.getProperty(it) }
 
+    /** Every mcMMO release linked against, the gate's included: 2.2.040, 2.2.054, 2.3.000, 2.3.002. */
+    private fun releases(): Map<String, String> = (mcmmo() + gate()).toSortedMap()
+
+    /** McmmoMembers' own properties of type Member: a member added without its place in ALL shows here. */
+    private fun declaredMembers(): Set<McmmoMembers.Member> = McmmoMembers::class.java.declaredFields
+        .filter { it.type == McmmoMembers.Member::class.java }
+        .map { it.isAccessible = true; it.get(McmmoMembers) as McmmoMembers.Member }.toSet()
+
+    private fun ref(member: McmmoMembers.Member) = Ref(member.owner, member.name, member.descriptor, if (member.isField) 'F' else 'M')
+
     /**
-     * McmmoExtras.GatedMembers: what it looks up by name, behind `from23`. Each is in the release the gate assumes
-     * (2.3.000) and in the one compiled against, and in neither 2.2 release, which is why it is gated and no plain
-     * call: the strict check above would fail on it.
+     * McmmoMembers: everything the plugin reaches in mcMMO by name instead of linking (non-public members, and public
+     * ones only some releases have). Each must be in every release from its `since` on, with the very descriptor the
+     * plugin looks it up by, and missing before, which is why the plugin gates it on the version. Checked twice: by the
+     * plugin's own lookup, as it runs on a server, and by the class files as this test reads them.
      */
     @Test
-    fun `each version-gated member is there from mcMMO 2_3_000 and missing on 2_2`() {
-        val gate = gate()
-        assertEquals(setOf("2.3.000"), gate.keys)
-        assertEquals(4, McmmoExtras.GATED_MEMBERS.size)
-        for ((version, path) in mcmmo() + gate) {
+    fun `every member the plugin reaches by name is in each release that uses it, and missing where gated`() {
+        val releases = releases()
+        assertEquals(listOf("2.2.040", "2.2.054", "2.3.000", "2.3.002"), releases.keys.toList())
+        assertEquals(declaredMembers(), McmmoMembers.ALL.toSet(), "McmmoMembers.ALL lists every member")
+        assertEquals(McmmoMembers.ALL.size, McmmoMembers.ALL.toSet().size)
+        for (member in McmmoMembers.ALL) {
+            // A gate is checked on both of its sides: the release it starts at is one linked against
+            member.since?.let { assertTrue(it in releases, "$member: since $it, a release build.gradle.kts doesn't link") }
+        }
+        for ((version, path) in releases) {
             val loader = loader(path)
-            for (member in McmmoExtras.GATED_MEMBERS) {
-                assertEquals(version >= "2.3.000", resolves(loader, Ref(member.owner, member.name, member.descriptor, 'M')), "mcMMO $version: $member")
-                // The plugin's own lookup, from the same entry: a typo in either would show here
-                assertEquals(version >= "2.3.000", McmmoExtras.lookup(member, loader) != null, "mcMMO $version: handle for $member")
+            for (member in McmmoMembers.ALL) {
+                val expected = member.expectedIn(version)
+                assertEquals(expected, McmmoMembers.resolve(member, loader) != null, "mcMMO $version: the plugin's lookup of $member")
+                assertEquals(expected, resolves(loader, ref(member)), "mcMMO $version: $member in the class files")
             }
+            // What SelfCheck asks on a live server
+            assertEquals(emptyList(), McmmoMembers.missing(version, loader), "mcMMO $version")
+        }
+    }
+
+    /** The lookup itself: a name, return type, field type or kind that differs from the release's is not found. */
+    @Test
+    fun `the plugin's lookup finds nothing for a member that differs in any part`() {
+        val loader = loader(releases().getValue("2.3.002"))
+        fun found(member: McmmoMembers.Member) = McmmoMembers.resolve(member, loader) != null
+        for (member in McmmoMembers.ALL.filter { it.expectedIn("2.3.002") }) {
+            assertTrue(found(member), "$member")
+            assertFalse(found(member.copy(name = member.name + "X")), "renamed $member")
+            assertFalse(found(member.copy(owner = member.owner + "X")), "moved $member")
+            assertFalse(found(member.copy(static = !member.static)), "static $member")
+            val changed = if (member.isField) "Ljava/lang/Object;" else member.descriptor.substringBefore(')') + ")Ljava/lang/Object;"
+            assertFalse(found(member.copy(descriptor = changed)), "retyped $member")
+        }
+        // A private method is not found as a public one; a public one its class declares is found either way
+        assertFalse(found(McmmoMembers.APPLY_BAR_SETTING.copy(declared = false)))
+        assertTrue(found(McmmoMembers.LEVEL_UP_SOUNDS.copy(declared = true)))
+    }
+
+    /**
+     * KeptSettings restores the XP-bar switch through McmmoMembers.BarSetting: ExperienceBarManager's private
+     * applyBarSetting with the targets HIDE and RESET, all taken by the plugin's own lookup from each release. Run here
+     * on a real ExperienceBarManager of each release, made without a player: mcMMO's public toggle reaches for the
+     * player to post its chat line and fails, the plugin's way never touches the player. The state is read back as
+     * the switch reads it (disabledBars, TreasureMath.barsOn).
+     */
+    @Test
+    fun `the XP-bar restore hides and resets every bar on each release from 2_3_000, without a chat line`() {
+        for ((version, path) in releases()) {
+            val loader = loader(path)
+            val bars = McmmoMembers.barSetting(loader)
+            if (!McmmoMembers.APPLY_BAR_SETTING.expectedIn(version)) {
+                assertEquals(null, bars, "mcMMO $version")
+                continue
+            }
+            assertNotNull(bars, "mcMMO $version: applyBarSetting with HIDE and RESET")
+            fun type(name: String) = Class.forName(name, false, loader)
+            val managerType = type("com.gmail.nossr50.util.experience.ExperienceBarManager")
+            val playerType = type("com.gmail.nossr50.datatypes.player.McMMOPlayer")
+            val skills = type("com.gmail.nossr50.datatypes.skills.PrimarySkillType").enumConstants.map { (it as Enum<*>).name }
+            val nonChild = skills - setOf("SALVAGE", "SMELTING")
+            val manager = managerType.getConstructor(playerType).newInstance(null)
+            val disabledBars = McmmoMembers.field(McmmoMembers.DISABLED_BARS, loader)!!
+            fun disabled(): Set<String> = (disabledBars.get(manager) as Set<*>).map { (it as Enum<*>).name }.toSet()
+
+            assertTrue(TreasureMath.barsOn(disabled(), nonChild), "mcMMO $version: on at login")
+            bars.hideAll(manager)
+            assertEquals(skills.toSet(), disabled(), "mcMMO $version: what /mmoxpbar disable leaves")
+            assertFalse(TreasureMath.barsOn(disabled(), nonChild), "mcMMO $version")
+            bars.reset(manager)
+            assertEquals(setOf("SALVAGE", "SMELTING"), disabled(), "mcMMO $version: what /mmoxpbar reset leaves")
+            assertTrue(TreasureMath.barsOn(disabled(), nonChild), "mcMMO $version")
+
+            // The public way, for contrast: it reaches for the player to tell them
+            val target = type("com.gmail.nossr50.util.experience.ExperienceBarManager\$XPBarSettingTarget")
+            val toggle = managerType.getMethod("xpBarSettingToggle", target, type("com.gmail.nossr50.datatypes.skills.PrimarySkillType"))
+            val hide = target.enumConstants.first { (it as Enum<*>).name == McmmoMembers.HIDE }
+            val failure = assertFailsWith<InvocationTargetException> { toggle.invoke(manager, hide, type("com.gmail.nossr50.datatypes.skills.PrimarySkillType").enumConstants.first()) }
+            assertTrue(failure.targetException is NullPointerException, "mcMMO $version: ${failure.targetException}")
         }
     }
 
     /**
-     * PerksUtils.getXpPerkMultiplier is on mcMMO's master after 2.3.002, in no release linked against: the plugin asks
-     * for it whatever the version and falls back to handleXpPerks. Once a release has it, add it to build.gradle.kts and
-     * expect it there.
+     * Reflection into mcMMO goes through McmmoMembers only, so that the test above sees all of it. The other classes
+     * that use reflection reach the server's and other plugins' APIs: the platform's classes, Adventure's object
+     * components, Floodgate and Geyser.
      */
     @Test
-    fun `the XP perk getter is missing from every release linked against, and found where it is declared`() {
-        for ((version, path) in mcmmo() + gate()) {
-            val loader = loader(path)
-            val member = McmmoExtras.XP_PERK
-            assertFalse(resolves(loader, Ref(member.owner, member.name, member.descriptor, 'M')), "mcMMO $version: $member")
-            assertEquals(null, McmmoExtras.lookup(member, loader), "mcMMO $version")
-        }
-        // The lookup itself works for a static method of the same shape
-        val handleXpPerks = McmmoExtras.Member(
-            "com/gmail/nossr50/util/skills/PerksUtils", "handleXpPerks",
-            "(Lorg/bukkit/entity/Player;FLcom/gmail/nossr50/datatypes/skills/PrimarySkillType;)F", static = true,
+    fun `only McmmoMembers reaches into mcMMO by reflection`() {
+        val reflective = setOf(
+            "java/lang/Class.getDeclaredField", "java/lang/Class.getDeclaredMethod", "java/lang/Class.getDeclaredMethods",
+            "java/lang/Class.getDeclaredFields", "java/lang/Class.getField", "java/lang/Class.getMethod", "java/lang/Class.getMethods",
+            "java/lang/Class.getDeclaredConstructor", "java/lang/Class.forName",
+            "java/lang/invoke/MethodHandles\$Lookup.findVirtual", "java/lang/invoke/MethodHandles\$Lookup.findStatic",
+            "java/lang/invoke/MethodHandles\$Lookup.findGetter", "java/lang/invoke/MethodHandles\$Lookup.unreflect",
+            "java/lang/invoke/MethodType.fromMethodDescriptorString",
         )
-        for ((version, path) in mcmmo()) assertTrue(McmmoExtras.lookup(handleXpPerks, loader(path)) != null, "mcMMO $version")
+        val users = listOf("main", "paper", "spigot").flatMap { set ->
+            classes(set).filter { file -> refs(file).any { "${it.owner}.${it.name}" in reflective } }.map { it.nameWithoutExtension }
+        }.toSet()
+        assertEquals(setOf("McmmoMembers", "Platform\$Companion", "Features\$Companion", "Bedrock", "PaperPlatform"), users)
     }
 }

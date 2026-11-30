@@ -33,6 +33,7 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
         val clicks = gate.show(UUID(0, 0)).let { shown -> de.devsylum.mcmmogui.menu.Clicks { shown.add(it) } }
         val profile = PlayerProfile(NAME, UUID(0, 1), true, 100)
         val subject = McmmoSource.Subject(NAME, profile, null, null)
+        step("mcMMO's members reached by name") { extras.missingMembers().let { check(it.isEmpty()) { "missing: $it" } } }
         val ranks = step("places") { source.readRanks(NAME) }
         val words = step("mcMMO's words") { source.words() } ?: return finish(report)
         val tabs = step("leaderboard tabs") { source.tabs() } ?: emptyList()

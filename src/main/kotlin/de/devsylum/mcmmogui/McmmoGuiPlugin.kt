@@ -1,6 +1,7 @@
 package de.devsylum.mcmmogui
 
 import com.gmail.nossr50.locale.LocaleLoader
+import de.devsylum.mcmmogui.menu.KeptSettings
 import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Screens
@@ -29,6 +30,7 @@ class McmmoGuiPlugin : JavaPlugin() {
         private set
     var redirecting = false
         private set
+    private lateinit var kept: KeptSettings
 
     override fun onEnable() {
         // Before anything touches mcMMO's classes: they can no longer be loaded once it is off
@@ -59,7 +61,9 @@ class McmmoGuiPlugin : JavaPlugin() {
 
         source = McmmoSource(logger, mcmmo)
         extras = McmmoExtras(logger, mcmmo, source)
-        val menu = SkillMenu(this, source, extras, platform, icons = config.getBoolean(ICONS, true))
+        kept = KeptSettings(this, source, extras)
+        server.pluginManager.registerEvents(kept, this)
+        val menu = SkillMenu(this, source, extras, platform, icons = config.getBoolean(ICONS, true), switched = kept::chosen)
         server.pluginManager.registerEvents(menu, this)
         platform.listenClicks(this, menu::onClick)
         redirecting = config.getBoolean(REDIRECT, true)
@@ -83,6 +87,10 @@ class McmmoGuiPlugin : JavaPlugin() {
         // /skills update asks Modrinth either way
         if (config.getBoolean(UPDATES_CHECK, true)) updates.start()
         metrics(mcmmo)
+    }
+
+    override fun onDisable() {
+        if (::kept.isInitialized) kept.saveAll()
     }
 
     /** As plugin.yml lists them: Bukkit drops an alias another plugin has from the command's own list. */

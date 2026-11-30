@@ -204,11 +204,12 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             val lucky = player.hasPermission(Nodes.lucky(skill))
             // What PerksUtils.handleActivationPerks checks: any of the longer super ability perks
             val endurance = Nodes.ENDURANCE.any(player::hasPermission)
-            Reflection.mmoPlayer.set(command, mmo)
-            Reflection.permissionsCheck.invoke(command, player)
-            Reflection.dataCalculations.invoke(command, player, level)
+            val members = Reflection.members ?: error("SkillCommand's members are missing: ${McmmoMembers.STAT_LINES}")
+            members.mmoPlayer.set(command, mmo)
+            members.permissionsCheck.invokeWithArguments(command, player)
+            members.dataCalculations.invokeWithArguments(command, player, level)
             @Suppress("UNCHECKED_CAST")
-            (Reflection.statsDisplay.invoke(command, player, level, endurance, lucky) as List<String>)
+            (members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>)
         } catch (e: Exception) {
             statsBroken = true
             logger.warning("Could not read mcMMO's stat lines; skill pages go without them: $e")
@@ -223,15 +224,23 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     @Volatile
     private var statsBroken = false
 
-    /** LinkageTest checks these members in every mcMMO release it links against: update it with them. */
+    /** SkillCommand's protected members, from McmmoMembers (LinkageTest checks them in every release); null where one is missing. */
     private object Reflection {
-        private val type = SkillCommand::class.java
-        val mmoPlayer = type.getDeclaredField("mmoPlayer").apply { isAccessible = true }
-        val permissionsCheck = type.getDeclaredMethod("permissionsCheck", Player::class.java).apply { isAccessible = true }
-        val dataCalculations = type.getDeclaredMethod("dataCalculations", Player::class.java, Float::class.javaPrimitiveType).apply { isAccessible = true }
-        val statsDisplay = type.getDeclaredMethod(
-            "statsDisplay", Player::class.java, Float::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
-        ).apply { isAccessible = true }
+        class Members(
+            val mmoPlayer: java.lang.reflect.Field,
+            val permissionsCheck: java.lang.invoke.MethodHandle,
+            val dataCalculations: java.lang.invoke.MethodHandle,
+            val statsDisplay: java.lang.invoke.MethodHandle,
+        )
+
+        val members: Members? = run {
+            Members(
+                McmmoMembers.field(McmmoMembers.COMMAND_PLAYER) ?: return@run null,
+                McmmoMembers.method(McmmoMembers.PERMISSIONS_CHECK) ?: return@run null,
+                McmmoMembers.method(McmmoMembers.DATA_CALCULATIONS) ?: return@run null,
+                McmmoMembers.method(McmmoMembers.STATS_DISPLAY) ?: return@run null,
+            )
+        }
     }
 
     fun cooldown(subject: Subject, skill: PrimarySkillType): String? = optional("cooldowns", null) {

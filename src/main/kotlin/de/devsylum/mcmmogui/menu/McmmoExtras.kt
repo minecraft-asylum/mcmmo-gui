@@ -27,8 +27,6 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.PotionMeta
 import java.lang.invoke.MethodHandle
-import java.lang.invoke.MethodHandles
-import java.lang.invoke.MethodType
 import java.lang.reflect.Field
 import java.util.logging.Logger
 import kotlin.math.roundToInt
@@ -38,7 +36,7 @@ import kotlin.math.roundToInt
  * it (no treasures, rates, perks or switches in com.gmail.nossr50.api), so these are mcMMO's internals, each read
  * the way mcMMO's own commands read it.
  */
-class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val source: McmmoSource) {
+class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, private val source: McmmoSource) {
 
     // First: every read below, startRate's included, logs through optional()
     private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -271,6 +269,38 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         TreasureMath.barsOn(disabled, McmmoSkills.nonChild)
     }
 
+    /**
+     * Puts [setting] to [on] without a chat line, where it differs; KeptSettings restores the switches with it at
+     * join. The three plain switches through the toggles mcMMO's own commands flip (McMMOPlayer has no setters); the
+     * XP bars through what `/mmoxpbar disable` and `reset` run underneath, without their chat lines
+     * (McmmoMembers.BarSetting, a private method, as mcMMO's public ones post a line). True where it ends at [on].
+     */
+    fun set(mmo: McMMOPlayer, setting: Setting, on: Boolean): Boolean = optional("${setting.key} switch", false) {
+        when (setting) {
+            Setting.ABILITIES -> {
+                if (mmo.abilityUse != on) mmo.toggleAbilityUse()
+                mmo.abilityUse == on
+            }
+            Setting.NOTIFICATIONS -> {
+                if (mmo.useChatNotifications() != on) mmo.toggleChatNotifications()
+                mmo.useChatNotifications() == on
+            }
+            Setting.SOUND -> {
+                val now = Gated.levelUpSounds(mmo) ?: return@optional false
+                if (now != on && !Gated.toggleLevelUpSounds(mmo)) return@optional false
+                Gated.levelUpSounds(mmo) == on
+            }
+            Setting.XP_BARS -> {
+                val bars = Gated.bars ?: return@optional false
+                val now = barsOn(mmo) ?: return@optional false
+                if (now != on) {
+                    if (on) bars.reset(mmo.experienceBarManager) else bars.hideAll(mmo.experienceBarManager)
+                }
+                barsOn(mmo) == on
+            }
+        }
+    }
+
     /** Whether a skill page says abilities are off: while they are, on a skill with a super ability. */
     fun abilitiesOff(switches: Switches, skill: PrimarySkillType): Boolean =
         switches.abilities == false && optional("super abilities", false) { mcMMO.p.skillTools.getSuperAbility(skill) != null }
@@ -352,18 +382,27 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         executor?.let { Reflection.originalXpRate?.getDouble(it) } ?: startRate
     }
 
-    /** Members only some releases have: one handle each, looked up once, null where missing. LinkageTest checks the same list. */
+    /** Members only some releases have: one handle each, looked up once, null where missing. LinkageTest checks McmmoMembers.ALL. */
     internal inner class GatedMembers {
-        private fun handle(member: Member, gated: Boolean = true): MethodHandle? = if (gated && !from23) null else lookup(member)
+        private fun handle(member: McmmoMembers.Member, gated: Boolean = true): MethodHandle? = if (gated && !from23) null else McmmoMembers.method(member)
 
-        private val useLevelUpSounds = handle(LEVEL_UP_SOUNDS)
-        private val multiplier = handle(SKILL_RATE)
-        private val globalSet = handle(GLOBAL_RATE_SET)
-        private val skillSet = handle(SKILL_RATE_SET)
+        private val useLevelUpSounds = handle(McmmoMembers.LEVEL_UP_SOUNDS)
+        private val toggleLevelUpSounds = handle(McmmoMembers.TOGGLE_LEVEL_UP_SOUNDS)
+        private val multiplier = handle(McmmoMembers.SKILL_RATE)
+        private val globalSet = handle(McmmoMembers.GLOBAL_RATE_SET)
+        private val skillSet = handle(McmmoMembers.SKILL_RATE_SET)
         // In no release yet (mcMMO's master after 2.3.002), so asked whatever the version
-        private val xpPerk = handle(XP_PERK, gated = false)
+        private val xpPerk = handle(McmmoMembers.XP_PERK, gated = false)
+        val bars: McmmoMembers.BarSetting? = if (from23) McmmoMembers.barSetting() else null
 
         fun levelUpSounds(mmo: McMMOPlayer): Boolean? = useLevelUpSounds?.invokeWithArguments(mmo) as Boolean?
+
+        /** False where this mcMMO can't. */
+        fun toggleLevelUpSounds(mmo: McMMOPlayer): Boolean {
+            val toggle = toggleLevelUpSounds ?: return false
+            toggle.invokeWithArguments(mmo)
+            return true
+        }
 
         fun rate(config: ExperienceConfig, skill: PrimarySkillType): Double? = multiplier?.invokeWithArguments(config, skill) as Double?
 
@@ -376,11 +415,14 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
 
     private val Gated = GatedMembers()
 
-    /** Private fields mcMMO has no getter for, from [FIELDS]; LinkageTest checks them in every release linked against. */
-    internal object Reflection {
-        val disabledBars: Field? = field(DISABLED_BARS)
-        val originalXpRate: Field? = field(ORIGINAL_XP_RATE)
-        val loadedYaml: Field? = field(LOADED_YAML)
+    /** For SelfCheck: what this mcMMO should have of the members reached by name, and lacks. */
+    fun missingMembers(): List<String> = McmmoMembers.missing(mcmmoVersion).map { it.toString() }
+
+    /** Private fields mcMMO has no getter for. */
+    private object Reflection {
+        val disabledBars: Field? = McmmoMembers.field(McmmoMembers.DISABLED_BARS)
+        val originalXpRate: Field? = McmmoMembers.field(McmmoMembers.ORIGINAL_XP_RATE)
+        val loadedYaml: Field? = McmmoMembers.field(McmmoMembers.LOADED_YAML)
     }
 
     /** [fallback] if a change in mcMMO broke [read], logged once per [what]. */
@@ -394,60 +436,8 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         fallback
     }
 
-    /** A method or field by its class file name and descriptor, as LinkageTest reads them. */
-    internal data class Member(val owner: String, val name: String, val descriptor: String = "", val static: Boolean = false) {
-        override fun toString() = "$owner.$name$descriptor"
-    }
-
     companion object {
         /** handleCooldownPerks works in whole seconds: 12 divides by 2, 3 and 4 alike. */
         private const val COOLDOWN_PROBE = 12
-
-        private const val EXPERIENCE = "com/gmail/nossr50/config/experience/ExperienceConfig"
-        private const val SKILL = "Lcom/gmail/nossr50/datatypes/skills/PrimarySkillType;"
-
-        internal val LEVEL_UP_SOUNDS = Member("com/gmail/nossr50/datatypes/player/McMMOPlayer", "useLevelUpSounds", "()Z")
-        internal val SKILL_RATE = Member(EXPERIENCE, "getExperienceGainsMultiplier", "($SKILL)D")
-        internal val GLOBAL_RATE_SET = Member(EXPERIENCE, "getExperienceGainsGlobalMultiplierSetMillis", "()J")
-        internal val SKILL_RATE_SET = Member(EXPERIENCE, "getExperienceGainsSkillMultiplierSetMillis", "($SKILL)J")
-
-        /** The handles behind `from23`: each there from mcMMO 2.3.000. */
-        internal val GATED_MEMBERS = listOf(LEVEL_UP_SOUNDS, SKILL_RATE, GLOBAL_RATE_SET, SKILL_RATE_SET)
-
-        /** PerksUtils.getXpPerkMultiplier: on mcMMO's master, in no release up to 2.3.002. */
-        internal val XP_PERK = Member("com/gmail/nossr50/util/skills/PerksUtils", "getXpPerkMultiplier", "(Lorg/bukkit/entity/Player;${SKILL})D", static = true)
-
-        internal val DISABLED_BARS = Member("com/gmail/nossr50/util/experience/ExperienceBarManager", "disabledBars")
-        internal val ORIGINAL_XP_RATE = Member("com/gmail/nossr50/commands/XprateCommand", "ORIGINAL_XP_RATE")
-        /** BukkitConfig's YamlConfiguration as loaded: the treasures' Drops_From words before mcMMO expands them. */
-        internal val LOADED_YAML = Member("com/gmail/nossr50/config/BukkitConfig", "config")
-        internal val FIELDS = listOf(DISABLED_BARS, ORIGINAL_XP_RATE, LOADED_YAML)
-
-        private fun owner(member: Member, loader: ClassLoader): Class<*> = Class.forName(member.owner.replace('/', '.'), false, loader)
-
-        /** The handle for [member] as [loader] has it, null where it is missing. */
-        internal fun lookup(member: Member, loader: ClassLoader = McmmoExtras::class.java.classLoader): MethodHandle? = try {
-            val owner = owner(member, loader)
-            val type = MethodType.fromMethodDescriptorString(member.descriptor, loader)
-            val lookup = MethodHandles.publicLookup()
-            if (member.static) lookup.findStatic(owner, member.name, type) else lookup.findVirtual(owner, member.name, type)
-        } catch (_: ReflectiveOperationException) {
-            null
-        } catch (_: LinkageError) {
-            null
-        } catch (_: RuntimeException) {
-            null
-        }
-
-        /** The private field [member] names, made readable; null where it is missing. */
-        internal fun field(member: Member, loader: ClassLoader = McmmoExtras::class.java.classLoader): Field? = try {
-            owner(member, loader).getDeclaredField(member.name).apply { isAccessible = true }
-        } catch (_: ReflectiveOperationException) {
-            null
-        } catch (_: LinkageError) {
-            null
-        } catch (_: RuntimeException) {
-            null
-        }
     }
 }
