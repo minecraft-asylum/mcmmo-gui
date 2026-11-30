@@ -100,6 +100,10 @@ cp "${MCMMO_JAR}" "${PLUGIN_JAR}" "${RUN}/plugins/"
 # mcMMO adds the rest of its defaults to the file
 if [[ "${CUMULATIVE}" == true ]]; then mkdir -p "${RUN}/plugins/mcMMO"; printf 'Experience_Formula:\n    Cumulative_Curve: true\n' > "${RUN}/plugins/mcMMO/experience.yml"; fi
 echo eula=true > "${RUN}/eula.txt"
+# Test servers must not count in bStats: ours, mcMMO's or the server's own
+mkdir -p "${RUN}/plugins/bStats"
+printf '%s\n' 'enabled: false' 'serverUuid: 00000000-0000-0000-0000-000000000000' 'logFailedRequests: false' \
+  'logSentData: false' 'logResponseStatusText: false' > "${RUN}/plugins/bStats/config.yml"
 printf '%s\n' online-mode=false server-ip=127.0.0.1 "server-port=$((30000 + RANDOM % 20000))" level-type=minecraft\:flat generate-structures=false \
   view-distance=3 simulation-distance=3 > "${RUN}/server.properties"
 LOG="${RUN}/server.log"
@@ -130,6 +134,7 @@ expected="$( [[ "${PLATFORM}" == paper ]] && echo Paper || echo Spigot )"
 fail=0
 grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${expected}"; fail=1; }
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
+grep -qx 'enabled: false' "${RUN}/plugins/bStats/config.yml" || { echo "FAIL: bStats is not disabled"; fail=1; }
 grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }
 results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
 sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
