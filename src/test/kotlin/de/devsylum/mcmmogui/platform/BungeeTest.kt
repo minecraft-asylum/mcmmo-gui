@@ -67,6 +67,23 @@ class BungeeTest {
     }
 
     @Test
+    fun `a treasure view - mob heads with their texture, tinted potions and hovers arrive as Adventure wrote them`() {
+        val items = listOf(
+            de.devsylum.mcmmogui.menu.TreasureItem("zombie_head", "item.minecraft.zombie_head", chance = 2.0),
+            de.devsylum.mcmmogui.menu.TreasureItem("splash_potion", "item.minecraft.splash_potion.effect.healing", chance = 1.0, tint = 0xF82423),
+            de.devsylum.mcmmogui.menu.TreasureItem("bone", "item.minecraft.bone", chance = 50.0),
+        )
+        val kind = de.devsylum.mcmmogui.menu.TreasureKind.SHAKE
+        val page = de.devsylum.mcmmogui.menu.TreasurePage(
+            kind, "Shake", 4, 8, 400, 500, 35.0, listOf(de.devsylum.mcmmogui.menu.TreasureRow(Component.translatable("entity.minecraft.zombie"), items = items)),
+        )
+        val screen = de.devsylum.mcmmogui.menu.Extras.treasures(page, words, bedrock = false, clicks, de.devsylum.mcmmogui.menu.Nav.Overview)
+        everyComponent(screen).forEach(::assertSame)
+        val json = SPIGOT_JSON.toString(Bungee.component(screen.body.last().text))
+        assertEquals(true, json.contains("\"properties\""), json)
+    }
+
+    @Test
     fun `a dialog - buttons with their custom clicks, a notice without buttons`() {
         val screen = Screens.overview(Overview(300, null, skills), words, bedrock = false, clicks)
         val dialog = assertIs<MultiActionDialog>(Bungee.dialog(screen))

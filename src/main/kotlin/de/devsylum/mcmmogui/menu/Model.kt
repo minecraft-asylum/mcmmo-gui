@@ -182,11 +182,11 @@ object Boards {
  * [byRank]: what can drop follows the sub-skill's rank (Fishing's loot tier, Shake's chance); otherwise each
  * treasure has a level of its own.
  */
-enum class TreasureKind(val subSkill: String, val skillId: String, val byRank: Boolean) {
-    FISHING("FISHING_TREASURE_HUNTER", "FISHING", true),
-    SHAKE("FISHING_SHAKE", "FISHING", true),
-    ARCHAEOLOGY("EXCAVATION_ARCHAEOLOGY", "EXCAVATION", false),
-    HYLIAN_LUCK("HERBALISM_HYLIAN_LUCK", "HERBALISM", false),
+enum class TreasureKind(val subSkill: String, val skillId: String, val byRank: Boolean, val icon: String) {
+    FISHING("FISHING_TREASURE_HUNTER", "FISHING", true, "fishing_rod"),
+    SHAKE("FISHING_SHAKE", "FISHING", true, "lead"),
+    ARCHAEOLOGY("EXCAVATION_ARCHAEOLOGY", "EXCAVATION", false, "brush"),
+    HYLIAN_LUCK("HERBALISM_HYLIAN_LUCK", "HERBALISM", false, "poppy"),
     ;
 
     companion object {
@@ -196,7 +196,8 @@ enum class TreasureKind(val subSkill: String, val skillId: String, val byRank: B
 
 /**
  * What the menu keeps of one of mcMMO's treasures: copied on the main thread, never the stack itself, which mcMMO
- * changes after every catch. [id]: the item's key ("diamond_sword"), for its sprite.
+ * changes after every catch. [id]: the item's key ("diamond_sword"), for its sprite. [translationKey]: the name the
+ * client gives that very item, a potion's with its effect ("item.minecraft.splash_potion.effect.healing").
  */
 data class TreasureItem(
     val id: String,
@@ -205,11 +206,14 @@ data class TreasureItem(
     val customName: String? = null,
     // Its own chance in percent, where every item rolls apart; null where the row's rate is shared evenly (Fishing)
     val chance: Double? = null,
+    // A potion's or tipped arrow's colour (RGB), which Minecraft tints its sprite with
+    val tint: Int? = null,
 )
 
 /**
  * A rarity (Fishing), or what the items come from: a mob (Shake), blocks (Archaeology), plants (Hylian Luck). Where
  * several blocks give the same, [name] is one of them and [others] the rest, which only the row's own list names.
+ * [group]: the name mcMMO's config gives those blocks together (Hylian Luck's "Pots"), shown instead of [name].
  */
 data class TreasureRow(
     val name: net.kyori.adventure.text.Component,
@@ -218,6 +222,7 @@ data class TreasureRow(
     val rate: Double? = null,
     val items: List<TreasureItem>,
     val others: List<net.kyori.adventure.text.Component> = emptyList(),
+    val group: net.kyori.adventure.text.Component? = null,
 )
 
 /**
@@ -296,7 +301,6 @@ data class Boosts(
 ) {
     val event: Boolean get() = rates.values.any { it != normal }
     val xpPerk: Boolean get() = perks.values.any { it != 1.0 }
-    val any: Boolean get() = event || xpPerk || luck.isNotEmpty() || cooldown != null || endurance != null
 
     /** What a skill gains: the event's rate where one runs, times the perk. */
     fun together(skill: String): Double = (rates[skill] ?: normal) * (perks[skill] ?: 1.0)

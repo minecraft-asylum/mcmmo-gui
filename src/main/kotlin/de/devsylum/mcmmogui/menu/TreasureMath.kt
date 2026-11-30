@@ -92,6 +92,16 @@ internal object TreasureMath {
      */
     fun <S> barsOn(disabled: Set<S>, nonChild: Collection<S>): Boolean = !nonChild.all { it in disabled }
 
+    /**
+     * The Drops_From words every one of a row's [items] (material names) is configured with, in config order: what
+     * the row's blocks have in common. Empty where an item has none on record or they share none.
+     */
+    fun sharedDroppers(items: List<String>, droppers: Map<String, List<String>>): List<String> {
+        if (items.isEmpty()) return emptyList()
+        val lists = items.map { droppers[it].orEmpty() }
+        return lists.first().filter { word -> lists.all { word in it } }
+    }
+
     /** The block to name a row by: the shortest name, so that the row's button stays short; ties in config order. */
     fun shortest(names: List<String>): Int = names.indices.minBy { names[it].length }
 }

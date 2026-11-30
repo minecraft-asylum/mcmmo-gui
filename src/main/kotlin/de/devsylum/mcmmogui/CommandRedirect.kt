@@ -70,11 +70,10 @@ class CommandRedirect(
     }
 
     /**
-     * `/xprate` opens Boosts only for players who may see the rates (`/xprate show`); `/mmoxpbar` opens Your settings
-     * only where its XP-bar switch is shown (Experience_Bars on, the bars' state readable), else mcMMO answers it.
+     * `/mmoxpbar` opens Your settings only where its XP-bar switch is shown (Experience_Bars on, the bars' state
+     * readable), else mcMMO answers it.
      */
     private fun mayRun(player: Player, name: String): Boolean = source.mayRun(player, name) && when (name) {
-        Redirect.XPRATE -> player.hasPermission(Nodes.XPRATE_SHOW)
         Redirect.MMOXPBAR -> source.profile(player)?.let { extras.switches(player, it).xpBars != null } == true
         else -> true
     }

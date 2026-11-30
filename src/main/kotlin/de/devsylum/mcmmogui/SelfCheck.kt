@@ -6,7 +6,6 @@ import de.devsylum.mcmmogui.menu.Boards
 import de.devsylum.mcmmogui.menu.ClickGate
 import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.Action
-import de.devsylum.mcmmogui.menu.Boosts
 import de.devsylum.mcmmogui.menu.Clicks
 import de.devsylum.mcmmogui.menu.Extras
 import de.devsylum.mcmmogui.menu.McmmoExtras
@@ -39,6 +38,15 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
         val tabs = step("leaderboard tabs") { source.tabs() } ?: emptyList()
         for (bedrock in listOf(false, true)) {
             screen("overview") { Screens.overview(source.overview(subject, ranks), words, bedrock, clicks) }
+            // The viewer's own boosts and the settings link, from the server's rates with an event and perks made up
+            val boosts = step("boosts") { extras.checkBoosts() }
+            if (boosts != null) {
+                screen("overview with boosts") {
+                    val overview = source.overview(subject, ranks)
+                    val skills = overview.skills.map { it.copy(boost = if (it.child) null else boosts.of(it.name)) }
+                    Screens.overview(overview.copy(skills = skills, boosts = boosts, settings = true), words, bedrock, clicks)
+                }
+            }
             screen("another player's overview") {
                 val of = Nav.Player(NAME, Nav.Overview)
                 Screens.overview(source.overview(subject, ranks, NAME), words, bedrock, clicks, of = of)
@@ -47,6 +55,11 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
             for (skill in PrimarySkillType.entries) {
                 if (skill.name !in shown) continue
                 screen("${skill.name} page") { Screens.skill(source.page(subject, skill, ranks), words, bedrock, clicks) }
+                if (boosts != null) screen("${skill.name} page with boosts") {
+                    val page = source.page(subject, skill, ranks)
+                    val entry = page.skill.copy(boost = if (page.skill.child) null else boosts.of(page.skill.name))
+                    Screens.skill(page.copy(skill = entry, boosts = boosts), words, bedrock, clicks)
+                }
                 if (source.guideSections(skill).isNotEmpty()) {
                     screen("${skill.name} guide") { Screens.guide(source.guide(skill)!!, words, bedrock, clicks) }
                 }
@@ -67,7 +80,7 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
     }
 
     /**
-     * The treasure views, Your settings and Boosts from mcMMO's config as it stands, for a made-up viewer at levels
+     * The treasure views and Your settings from mcMMO's config as it stands, for a made-up viewer at levels
      * that reach every treasure: each holds everything the server has on. The parts that read an online player's
      * permissions and switches are built from their models, with every switch and boost on.
      */
@@ -87,9 +100,6 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
         screen("your settings after a click") {
             Extras.preferences(all, bedrock, clicks, back, Extras.feedback(Action.Notifications, all), extras.blastMining())
         }
-        val boosts = step("boosts") { extras.checkBoosts() } ?: return
-        screen("boosts") { Extras.boosts(boosts, bedrock, clicks, back) }
-        screen("boosts, none") { Extras.boosts(Boosts(), bedrock, clicks, back) }
     }
 
     private fun finish(report: (String) -> Unit): Int {

@@ -17,6 +17,8 @@ import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
+import net.kyori.adventure.text.`object`.ObjectContents
+import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
 
 /**
  * The treasure views, Your settings and Boosts, and the lines that lead to them from the overview and the skill pages.
@@ -24,15 +26,55 @@ import net.kyori.adventure.text.format.TextDecoration
  */
 object Extras {
 
-    /** Items whose sprite is only drawn with a tint the item's own data gives: named instead. */
-    private val TINTED = setOf("potion", "splash_potion", "lingering_potion", "tipped_arrow")
-
     /** Leather armour's default dye: its sprite is grey, Minecraft tints it. */
     val LEATHER: TextColor = TextColor.color(0xA06540)
     val DONE: TextColor = NamedTextColor.GREEN
 
-    const val TREASURE_ICON = "heart_of_the_sea"
-    const val BOOSTS_ICON = "experience_bottle"
+    /**
+     * Mob heads have no sprite: the client draws them as a model of the mob's head. A player-head object can show a
+     * face from any skin, so each gets the skin of Mojang's own head account for it (MHF_Creeper and so on), given
+     * as its texture so that no client has to look the name up. The entity textures themselves don't work: the head
+     * object reads a 64×64 skin, and the creeper's and skeletons' are 64×32.
+     */
+    private val HEADS: Map<String, Triple<String, String, String>> = mapOf(
+        "creeper_head" to Triple("MHF_Creeper", "057b1c47-1321-4863-a6fe-8887f9ec265f", "ba5e95735a3f3772b1b485e1502807ae396a72c61bfd36ab41fa71bec2f64aa2"),
+        "skeleton_skull" to Triple("MHF_Skeleton", "a3f427a8-18c5-49c5-a4fb-64c6e0e1e0a8", "22795c3c6f36d67decf9a3195e128040bec5226b055f2b16d46fa19a9180e023"),
+        "wither_skeleton_skull" to Triple("MHF_WSkeleton", "7ed571a5-9fb8-416c-8b9d-fb2f446ab5b2", "ba96e9d76bed30090ce6e2d8425996594eec6d68ac88cf07356e9814834243ec"),
+        "zombie_head" to Triple("MHF_Zombie", "daca2c3d-719b-41f5-b624-e4039e6c04bd", "d97e4259379a06f24843c1bb42f2df35c13f801ad079f715bded488db8f57c3"),
+    )
+
+    /** The face of a mob head ([HEADS]), null for any other item. Only where the client draws objects. */
+    internal fun head(item: String): Component? {
+        val (name, id, hash) = HEADS[item] ?: return null
+        val textures = """{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/$hash"}}}"""
+        val value = java.util.Base64.getEncoder().encodeToString(textures.toByteArray(Charsets.UTF_8))
+        return Component.`object`(
+            ObjectContents.playerHead().name(name).id(java.util.UUID.fromString(id))
+                .profileProperty(PlayerHeadObjectContents.property("textures", value)).hat(true).build(),
+        )
+    }
+
+    /** An item's icon: its sprite, a potion's tinted in its colour as Minecraft tints it, a mob head's face. */
+    internal fun icon(item: TreasureItem): Component? {
+        head(item.id)?.let { return it }
+        val sprite = Screens.sprite(item.id) ?: return null
+        // A potion without readable data as the client draws one without any: water blue
+        val tint = item.tint ?: Potions.BASE_COLOR.takeIf { item.id in Potions.ITEMS }
+        return when {
+            tint != null -> sprite.color(TextColor.color(tint))
+            item.id.startsWith("leather_") -> sprite.color(LEATHER)
+            else -> sprite
+        }
+    }
+
+    /** Hylian Luck's Drops_From words for blocks (TreasureConfig.registerHylianDrops), by the plugin's word for each. */
+    private val GROUPS = setOf("bushes", "flowers", "pots")
+
+    /** A row's name from the Drops_From its items share, where those are all group words; else null. */
+    fun groupName(words: List<String>): Component? {
+        if (words.isEmpty() || words.any { it.lowercase(java.util.Locale.ROOT) !in GROUPS }) return null
+        return text(words.joinToString(", ") { t("menu.treasures.group." + it.lowercase(java.util.Locale.ROOT)) })
+    }
 
     private fun t(key: String, vararg args: Any): String = Texts.current.get(key, *args)
 
@@ -52,7 +94,6 @@ object Extras {
 
     private val PLACEHOLDER = Regex("\\{(\\d+)\\}")
 
-    val BOOSTS: String get() = t("menu.title.boosts")
     val PREFERENCES: String get() = t("menu.title.preferences")
     val TREASURES: String get() = t("menu.treasures")
 
@@ -135,34 +176,67 @@ object Extras {
         else -> null
     }
 
-    /** Under the power level: the whole line opens Boosts; on Bedrock plain text, its button does that. */
-    fun overviewBoostLine(boosts: Boosts, bedrock: Boolean, clicks: Clicks, back: Nav = Nav.Overview): Component? {
+    /**
+     * Under the power level, not a link: the event in gold (white for a quiet rate change), or the player's own XP
+     * perk alone in soft. Its hover says since when the event runs (mcMMO 2.3+) and, where the rate is per skill,
+     * which skills; Bedrock, without hover, gets the line alone.
+     */
+    fun overviewBoostLine(boosts: Boosts, bedrock: Boolean): Component? {
         val line = boostText(boosts) ?: return null
-        if (bedrock) return line
-        return linkTo(line.append(text(MORE)).decorate(TextDecoration.UNDERLINED), Nav.Boosts(back), clicks, boostsHint())
+        return if (bedrock) line else line.hoverEvent(HoverEvent.showText(boostHover(boosts)))
     }
 
-    private fun boostsHint(): Component = lines(listOf(header(BOOSTS), text(t("menu.boosts.hint"))))
-
-    /** A skill page's line under the XP bar: what the skill gains right now, and from what. */
-    fun skillBoostLine(boost: SkillBoost, bedrock: Boolean, clicks: Clicks, back: Nav): Component {
-        val line = if (boost.event == null) {
-            text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
+    internal fun boostHover(boosts: Boosts): Component {
+        val lines = mutableListOf<Component>()
+        if (boosts.event) {
+            lines += header(t(if (boosts.announced) "menu.boosts.event" else "menu.boosts.rate"))
+            boosts.since?.let { lines += text(running(it), SOFT) }
+            lines += perSkill(boosts.rates, boosts.normal)
+            if (boosts.xpPerk) lines += Component.textOfChildren(text(boosts.names.xp + ": "), text(rates(boosts.perks, 1.0, short = true), SOFT))
         } else {
-            val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
-            if (boost.perk == null) now
-            else Component.textOfChildren(
-                now,
-                text(
-                    SEPARATOR + t(if (boost.announced) "menu.boosts.skill.event" else "menu.boosts.skill.rate", Format.rate(boost.event)) + ", " +
-                        t("menu.boosts.skill.perk", Format.rate(boost.perk)),
-                    if (bedrock) SOFT else LINK,
-                ),
-            )
+            lines += header(boosts.names.xp)
+            lines += text(t("menu.boosts.perk.hint"), SOFT)
+            lines += perSkill(boosts.perks, 1.0)
         }
-        if (bedrock) return line
-        return linkTo(line.append(text(MORE, LINK)).decorate(TextDecoration.UNDERLINED), Nav.Boosts(back), clicks, boostsHint())
+        return lines(lines)
     }
+
+    /** Where skills differ: each rate with its skills, highest first. Nothing where every skill has the same. */
+    private fun perSkill(values: Map<String, Double>, neutral: Double): List<Component> {
+        if (values.values.distinct().size < 2) return emptyList()
+        return values.filter { it.value != neutral }.entries.groupBy({ it.value }, { it.key }).entries.sortedByDescending { it.key }
+            .map { (rate, skills) -> Component.textOfChildren(text(Format.rate(rate) + " ", NamedTextColor.WHITE), text(skills.joinToString(", "), SOFT)) }
+    }
+
+    /** "Running for 1 h 20 min"; "Just started" for less than a minute, which would read "0 min". */
+    internal fun running(millis: Long): String =
+        if (millis < 60_000) t("menu.boosts.just-started") else capitalized(t("menu.boosts.running", Format.duration(millis)))
+
+    /** A skill page's line under the XP bar: what the skill gains right now, and from what. Not a link. */
+    fun skillBoostLine(boost: SkillBoost): Component {
+        if (boost.event == null) return text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
+        val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
+        if (boost.perk == null) return now
+        return Component.textOfChildren(
+            now,
+            text(
+                SEPARATOR + t(if (boost.announced) "menu.boosts.skill.event" else "menu.boosts.skill.rate", Format.rate(boost.event)) + ", " +
+                    t("menu.boosts.skill.perk", Format.rate(boost.perk)),
+                SOFT,
+            ),
+        )
+    }
+
+    /** Luck on the page of a skill it covers: "Luck: abilities that work by chance trigger a third more often". */
+    fun luckLine(names: PerkNames): Component = perkLine(names.lucky, t("menu.boosts.luck"))
+
+    /** Fast Recovery under the cooldown line it shortens. */
+    fun cooldownPerkLine(names: PerkNames, percent: Int): Component = perkLine(names.cooldowns, t("menu.boosts.cooldowns", Format.wholePercent(percent)))
+
+    /** Endurance under the super ability's cooldown line: it lasts longer. */
+    fun endurancePerkLine(names: PerkNames, seconds: Int): Component = perkLine(names.activation, t("menu.boosts.endurance", Format.number(seconds)))
+
+    private fun perkLine(name: String, what: String): Component = Component.textOfChildren(text("$name: "), text(what, SOFT))
 
     /** The overview's skill tooltips: one line, without the parts. */
     fun tooltipBoostLine(boost: SkillBoost): Component =
@@ -194,7 +268,7 @@ object Extras {
     fun treasureLabel(kind: TreasureKind, name: String): String = (if (kind == TreasureKind.SHAKE) name else TREASURES) + MORE
 
     fun treasureButton(kind: TreasureKind, name: String, noIcon: Boolean, clicks: Clicks, back: Nav): Button {
-        val label = Screens.iconLabel(treasureLabel(kind, name), TREASURE_ICON, Screens.BUTTON_WIDTH, noIcon)
+        val label = Screens.iconLabel(treasureLabel(kind, name), kind.icon, Screens.BUTTON_WIDTH, noIcon)
         val tooltip = lines(listOf(header(name), text(t("menu.treasures.hint"))))
         return button(label, tooltip, Screens.BUTTON_WIDTH, Nav.Treasures(kind, back), clicks)
     }
@@ -202,7 +276,7 @@ object Extras {
     private fun title(page: TreasurePage, words: Words, icon: Boolean, row: Component? = null): Component {
         val name = row ?: text(page.name)
         val rank = if (page.kind.byRank && page.maxRank > 0) text(SEPARATOR + words.rank(page.rank, page.maxRank), SOFT) else null
-        val sprite = if (icon) Screens.sprite(TREASURE_ICON) else null
+        val sprite = if (icon) Screens.sprite(page.kind.icon) else null
         return Component.textOfChildren(*listOfNotNull(sprite, sprite?.let { text(" ") }, name, rank).toTypedArray())
     }
 
@@ -249,9 +323,10 @@ object Extras {
         else -> phrase("menu.treasures.per-block", Format.chance(chance))
     }
 
-    /** The row's name, "+3 more" where it stands for several blocks: short enough for a button. */
+    /** The row's group name, or its block's with "+3 more" where it stands for several: short enough for a button. */
     internal fun rowName(row: TreasureRow): Component {
-        val name = if (row.others.isEmpty()) row.name
+        val name = if (row.group != null) row.group
+        else if (row.others.isEmpty()) row.name
         else Component.textOfChildren(row.name, text(" " + t("menu.treasures.more-blocks", Format.number(row.others.size))))
         return name.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
     }
@@ -278,19 +353,21 @@ object Extras {
         ),
     )
 
-    /** Each icon is a sibling of the coloured text, never its child; an item without a sprite is named after the icons. */
+    /**
+     * Each icon is a sibling of the coloured text, never its child, which would tint it; an item without an icon is
+     * named after the icons.
+     */
     internal fun iconLine(kind: TreasureKind, row: TreasureRow): Component {
         val parts = mutableListOf<Component>()
         val unnamed = mutableListOf<Component>()
         for (item in row.items) {
-            val sprite = if (item.id in TINTED) null else Screens.sprite(item.id)
-            if (sprite == null) {
+            val icon = icon(item)
+            if (icon == null) {
                 unnamed += itemName(item).hoverEvent(HoverEvent.showText(itemHover(kind, row, item)))
                 continue
             }
-            val tinted = if (item.id.startsWith("leather_")) sprite.color(LEATHER) else sprite
             if (parts.isNotEmpty()) parts += text(" ")
-            parts += tinted.hoverEvent(HoverEvent.showText(itemHover(kind, row, item)))
+            parts += icon.hoverEvent(HoverEvent.showText(itemHover(kind, row, item)))
         }
         if (unnamed.isNotEmpty()) {
             if (parts.isNotEmpty()) parts += text(" ")
@@ -418,36 +495,6 @@ object Extras {
             button(text(t("menu.preferences.state", s.name, state(s.on)), NamedTextColor.WHITE), tooltip, Screens.BUTTON_WIDTH, Nav.Run(s.action, self), clicks)
         }
         return Screens.withBack(text(PREFERENCES), body, buttons, 2, back, clicks)
-    }
-
-    // ---------- Boosts ----------
-
-    /** "For everyone", "Yours", "Together", each only where it applies. */
-    fun boosts(boosts: Boosts, bedrock: Boolean, clicks: Clicks, back: Nav, icons: Boolean = true): Screen {
-        val body = mutableListOf<Body>()
-        if (boosts.event) {
-            val head = Component.textOfChildren(
-                text(t("menu.boosts.everyone"), if (gold(boosts)) Screens.HIGHLIGHT else NamedTextColor.WHITE, TextDecoration.BOLD),
-                boosts.since?.let { text(SEPARATOR + t("menu.boosts.running", Format.duration(it)), SOFT) } ?: Component.empty(),
-            )
-            body += Body(lines(listOf(head, text(capitalized(rates(boosts.rates, boosts.normal))))), Screens.BODY_WIDTH)
-        }
-        val yours = mutableListOf<Component>()
-        val names = boosts.names
-        if (boosts.xpPerk) yours += text(names.xp + ": " + rates(boosts.perks, 1.0))
-        if (boosts.luck.isNotEmpty()) {
-            yours += Component.textOfChildren(text(names.lucky + ": " + boosts.luck.joinToString(", ")), text(SEPARATOR + t("menu.boosts.luck"), SOFT))
-        }
-        boosts.cooldown?.let { yours += Component.textOfChildren(text(names.cooldowns + ": "), text(t("menu.boosts.cooldowns", Format.wholePercent(it)), SOFT)) }
-        boosts.endurance?.let { yours += Component.textOfChildren(text(names.activation + ": "), text(t("menu.boosts.endurance", Format.number(it)), SOFT)) }
-        if (yours.isNotEmpty()) body += Body(lines(listOf(header(t("menu.boosts.yours"))) + yours), Screens.BODY_WIDTH)
-        if (boosts.event && boosts.xpPerk) {
-            body += Body(lines(listOf(header(t("menu.boosts.together")), text(capitalized(rates(together(boosts), boosts.normal)), DONE))), Screens.BODY_WIDTH)
-        }
-        if (body.isEmpty()) body += Body(text(t("menu.boosts.none"), SOFT), Screens.BODY_WIDTH)
-        val sprite = if (Screens.sprites(icons, bedrock)) Screens.sprite(BOOSTS_ICON) else null
-        val title = if (sprite == null) text(BOOSTS) else Component.textOfChildren(sprite, text(" "), text(BOOSTS))
-        return Screens.withBack(title, body, emptyList(), 1, back, clicks)
     }
 
     /** For the locale test: a status line must stay one line in the body. */

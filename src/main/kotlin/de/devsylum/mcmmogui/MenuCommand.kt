@@ -91,17 +91,15 @@ class MenuCommand(
         private const val TOP = "top"
         const val TREASURES = "treasures"
         const val SETTINGS = "settings"
-        const val BOOSTS = "boosts"
-        val KEYWORDS = listOf(TREASURES, SETTINGS, BOOSTS)
+        val KEYWORDS = listOf(TREASURES, SETTINGS)
 
         /**
-         * English, as `top`; a player named Treasures, Settings or Boosts is then reached with /inspect. « Back goes
+         * English, as `top`; a player named Treasures or Settings is then reached with /inspect. « Back goes
          * where it would from the menu: the Fishing page, the overview.
          */
         fun keyword(word: String): Nav? = when (word.lowercase(Locale.ROOT)) {
             TREASURES -> Nav.Treasures(TreasureKind.FISHING, Nav.Skill(TreasureKind.FISHING.skillId))
             SETTINGS -> Nav.Preferences(Nav.Overview)
-            BOOSTS -> Nav.Boosts(Nav.Overview)
             else -> null
         }
     }

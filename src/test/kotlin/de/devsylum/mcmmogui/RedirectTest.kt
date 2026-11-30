@@ -270,10 +270,8 @@ class RedirectTest {
     }
 
     @Test
-    fun `bare xprate and xprate show open Boosts, bare mmoxpbar Your settings, from mcMMO 2_3_000 on`() {
-        for (line in listOf("/xprate", "/xprate show", "/XPRATE SHOW", "/mcxprate", "/mcmmo:xprate show")) {
-            assertEquals(Nav.Boosts(Nav.Overview), open(line), line)
-        }
+    fun `bare mmoxpbar opens Your settings from mcMMO 2_3_000 on, every xprate stays with mcMMO`() {
+        for (line in listOf("/xprate", "/xprate show", "/XPRATE SHOW", "/mcxprate", "/mcmmo:xprate show")) assertNull(open(line), line)
         for (line in listOf("/mmoxpbar", "/xpbarsettings", "/mcmmo:mmoxpbar")) assertEquals(Nav.Preferences(Nav.Overview), open(line), line)
     }
 
@@ -286,11 +284,9 @@ class RedirectTest {
     }
 
     @Test
-    fun `on mcMMO 2_2 xprate and mmoxpbar stay with mcMMO, and only for those who may run them`() {
-        assertNull(open("/xprate", from23 = false))
-        assertNull(open("/xprate show", from23 = false))
+    fun `on mcMMO 2_2 mmoxpbar stays with mcMMO, and only for those who may run it`() {
         assertNull(open("/mmoxpbar", from23 = false))
-        assertNull(open("/xprate", mayRun = { it != "xprate" }))
+        assertNull(open("/mmoxpbar", mayRun = { it != "mmoxpbar" }))
         assertNull(open("/mmoxpbar", on = false))
     }
 }

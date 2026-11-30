@@ -114,4 +114,46 @@ class TreasureMathTest {
         assertEquals(0, TreasureMath.shortest(listOf("Flower_Pot", "Potted_Crimson_Fungus")))
         assertEquals(1, TreasureMath.shortest(listOf("Short_Grass", "Fern", "Dead_Bush", "Moss")))
     }
+
+    /** treasures.yml's default Hylian_Luck: three items per group word, and an entry listing two. */
+    private val droppers = mapOf(
+        "MELON_SEEDS" to listOf("Bushes"), "PUMPKIN_SEEDS" to listOf("Bushes"), "COCOA_BEANS" to listOf("Bushes"),
+        "CARROT" to listOf("Flowers"), "POTATO" to listOf("Flowers"), "APPLE" to listOf("Flowers"),
+        "EMERALD" to listOf("Pots"), "DIAMOND" to listOf("Pots"), "GOLD_NUGGET" to listOf("Pots"),
+        "STICK" to listOf("Bushes", "Flowers"),
+    )
+
+    @Test
+    fun `a row's Drops_From - the words all its items share, in config order`() {
+        assertEquals(listOf("Pots"), TreasureMath.sharedDroppers(listOf("EMERALD", "DIAMOND", "GOLD_NUGGET"), droppers))
+        // An item that also drops elsewhere doesn't change what the row is
+        assertEquals(listOf("Bushes"), TreasureMath.sharedDroppers(listOf("MELON_SEEDS", "STICK"), droppers))
+        assertEquals(listOf("Bushes", "Flowers"), TreasureMath.sharedDroppers(listOf("STICK"), droppers))
+        // Nothing shared, an item not on record, no items: no word
+        assertEquals(emptyList(), TreasureMath.sharedDroppers(listOf("MELON_SEEDS", "CARROT"), droppers))
+        assertEquals(emptyList(), TreasureMath.sharedDroppers(listOf("MELON_SEEDS", "BEDROCK"), droppers))
+        assertEquals(emptyList(), TreasureMath.sharedDroppers(emptyList(), droppers))
+    }
+
+    @Test
+    fun `potions - Minecraft's name for the item with its potion, long and strong ones as their base`() {
+        assertEquals("item.minecraft.splash_potion.effect.healing", Potions.translationKey("item.minecraft.splash_potion", "healing"))
+        assertEquals("item.minecraft.splash_potion.effect.healing", Potions.translationKey("item.minecraft.splash_potion", "strong_healing"))
+        assertEquals("item.minecraft.potion.effect.swiftness", Potions.translationKey("item.minecraft.potion", "long_swiftness"))
+        assertEquals("item.minecraft.tipped_arrow.effect.poison", Potions.translationKey("item.minecraft.tipped_arrow", "poison"))
+        assertEquals("item.minecraft.potion.effect.water", Potions.translationKey("item.minecraft.potion", "water"))
+        assertEquals("item.minecraft.lingering_potion.effect.empty", Potions.translationKey("item.minecraft.lingering_potion", null))
+    }
+
+    @Test
+    fun `potions - the colour Minecraft gives them, effects averaged by strength, the custom colour first`() {
+        // Healing's colour alone; water and awkward potions have no effect: the base colour
+        assertEquals(0xF82423, Potions.color(null, listOf(Potions.Effect(0xF82423, 0))))
+        assertEquals(Potions.BASE_COLOR, Potions.color(null, emptyList()))
+        // Amplifier 1 counts twice: (2 * 0x30 + 0x00) / 3
+        assertEquals(0x200000, Potions.color(null, listOf(Potions.Effect(0x300000, 1), Potions.Effect(0x000000, 0))))
+        // An effect without particles doesn't colour the potion
+        assertEquals(0x102030, Potions.color(null, listOf(Potions.Effect(0x102030, 0), Potions.Effect(0xFFFFFF, 3, visible = false))))
+        assertEquals(0x123456, Potions.color(0x7F123456, listOf(Potions.Effect(0xF82423, 0))))
+    }
 }

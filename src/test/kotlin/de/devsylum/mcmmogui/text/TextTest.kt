@@ -105,9 +105,19 @@ class TextTest {
         assertEquals(1, Format.odds(100.0))
         assertEquals(2, Format.odds(50.0))
         assertEquals(0, Format.odds(0.0))
-        assertEquals("1 von 12.000", Format.oneIn(0.1 / 12))
+        assertEquals("1\u00A0von\u00A012.000", Format.oneIn(0.1 / 12))
         Texts.current = Texts.load(java.util.Locale.US)
-        assertEquals("1 in 12,000", Format.oneIn(0.1 / 12))
+        assertEquals("1\u00A0in\u00A012,000", Format.oneIn(0.1 / 12))
+    }
+
+    @Test
+    fun `odds never break across a line, in any bundled language`() {
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            val odds = Format.oneIn(0.1 / 12)
+            assertTrue(' ' !in odds, "$name: $odds")
+        }
+        Texts.current = Texts.load(java.util.Locale.US)
     }
 
     @Test

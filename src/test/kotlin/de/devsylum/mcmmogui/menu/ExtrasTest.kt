@@ -11,6 +11,7 @@ import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,7 +20,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The treasure views, Your settings, Boosts, and the lines and buttons that lead to them. German, as ScreensTest. */
+/** The treasure views, Your settings, the boost lines, and the lines and buttons that lead to them. German, as ScreensTest. */
 class ExtrasTest {
 
     @kotlin.test.BeforeTest
@@ -64,6 +65,14 @@ class ExtrasTest {
         walk(c)
     }
 
+    private fun decorations(c: Component): Set<TextDecoration> = buildSet {
+        fun walk(x: Component) {
+            addAll(x.decorations().filterValues { it == TextDecoration.State.TRUE }.keys)
+            x.children().forEach(::walk)
+        }
+        walk(c)
+    }
+
     private fun body(screen: Screen): String = screen.body.joinToString("\n") { plain(it.text) }
 
     /** Where a link in [c] leads, or null. */
@@ -77,6 +86,12 @@ class ExtrasTest {
 
     private fun item(id: String, amount: Int = 1, chance: Double? = null) =
         TreasureItem(id, "item.minecraft.$id", amount, chance = chance)
+
+    /** A Splash Potion of Healing as McmmoExtras copies it: named and coloured by its potion. */
+    private val healing = TreasureItem(
+        "splash_potion", Potions.translationKey("item.minecraft.splash_potion", "healing"), chance = 1.0,
+        tint = Potions.color(null, listOf(Potions.Effect(0xF82423, 0))),
+    )
 
     /** mcMMO's default fishing treasures at RetroMode rank 3 (Fishing 420), three rarities shortened. */
     private val fishing = TreasurePage(
@@ -104,10 +119,10 @@ class ExtrasTest {
         assertEquals(1, objects(screen.title).size)
         val lines = body(screen).split("\n")
         assertEquals("Dein Rang · Nächstes Upgrade bei Level 500", lines[0])
-        assertEquals("Ein Schatz in 7,25 % deiner Fänge (etwa 1 von 14)", lines[1])
+        assertEquals("Ein Schatz in 7,25 % deiner Fänge (etwa 1\u00A0von\u00A014)", lines[1])
         // A rarity without items is left out, of the rows and the total
         assertEquals(
-            listOf("Üblich 3,5 % · je etwa 1 von 86", "", "Unüblich 2,75 % · je etwa 1 von 73", "{item.minecraft.potion}", "Episch 1 % · je etwa 1 von 100", ""),
+            listOf("Üblich 3,5 % · je etwa 1\u00A0von\u00A086", "", "Unüblich 2,75 % · je etwa 1\u00A0von\u00A073", "", "Episch 1 % · je etwa 1\u00A0von\u00A0100", ""),
             lines.drop(2).map { it.trim() },
         )
         assertEquals(listOf(back), screen.buttons.map { it.nav })
@@ -134,8 +149,48 @@ class ExtrasTest {
         assertNull(sprites[1].color())
         val hover = sprites[2].hoverEvent()!!.value() as Component
         assertEquals("{item.minecraft.lapis_lazuli} ×20\nÜblich", plain(hover))
-        // An item no sprite can draw is named after the icons
-        assertEquals(" {item.minecraft.potion}", plain(Extras.iconLine(TreasureKind.FISHING, fishing.rows[1])))
+        // An item without an icon is named after the icons
+        val row = TreasureRow(Component.text("Wesen"), items = listOf(item("bone"), item("dragon_head")))
+        assertEquals(" {item.minecraft.dragon_head}", plain(Extras.iconLine(TreasureKind.SHAKE, row)))
+    }
+
+    @Test
+    fun `potions - the bottle's sprite in the potion's colour, Minecraft's name for that potion in its hover`() {
+        val witch = TreasureRow(Component.text("Hexe"), items = listOf(item("glass_bottle", chance = 7.0), healing))
+        val icons = objects(Extras.iconLine(TreasureKind.SHAKE, witch))
+        assertEquals(2, icons.size, "no names after the icons")
+        assertEquals(TextColor.color(0xF82423), icons[1].color())
+        assertEquals("{item.minecraft.splash_potion.effect.healing}", plain(icons[1].hoverEvent()!!.value() as Component).substringBefore('\n'))
+        // Its list names it the same way
+        val page = fishing.copy(kind = TreasureKind.SHAKE, rows = listOf(witch))
+        assertTrue(body(Extras.treasureRow(page, 0, words, clicks, Nav.Treasures(TreasureKind.SHAKE, back))!!).contains("{item.minecraft.splash_potion.effect.healing}"))
+        // A potion whose data couldn't be read is drawn as the client draws one without: water blue
+        assertEquals(TextColor.color(Potions.BASE_COLOR), objects(Extras.iconLine(TreasureKind.FISHING, fishing.rows[1]))[1].color())
+    }
+
+    @Test
+    fun `mob heads - each a face from Mojang's head account, its name in the hover`() {
+        val row = TreasureRow(Component.text("Zombie"), items = listOf(item("rotten_flesh"), item("zombie_head")))
+        val icons = objects(Extras.iconLine(TreasureKind.SHAKE, row))
+        assertEquals(2, icons.size)
+        val head = icons[1].contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents
+        assertEquals("MHF_Zombie", head.name())
+        val textures = String(java.util.Base64.getDecoder().decode(head.profileProperties().single().value()))
+        assertTrue(textures.contains("textures.minecraft.net/texture/"), textures)
+        assertNull(icons[1].color(), "a head takes no tint")
+        assertEquals("{item.minecraft.zombie_head}", plain(icons[1].hoverEvent()!!.value() as Component).substringBefore('\n'))
+        for (id in listOf("creeper_head", "skeleton_skull", "wither_skeleton_skull")) assertNotNull(Extras.head(id), id)
+        assertNull(Extras.head("dragon_head"))
+    }
+
+    @Test
+    fun `each treasure view has its own icon, on its button and in its title`() {
+        val icons = TreasureKind.entries.map { it.icon }
+        assertEquals(icons.size, icons.toSet().size)
+        for (icon in icons) assertNotNull(de.devsylum.mcmmogui.text.Sprites.of(icon), icon)
+        val title = Extras.treasures(fishing, words, bedrock = false, clicks, back).title
+        val sprite = objects(title).single().contents() as net.kyori.adventure.text.`object`.SpriteObjectContents
+        assertEquals("item/fishing_rod", sprite.sprite().value())
     }
 
     @Test
@@ -160,7 +215,7 @@ class ExtrasTest {
         val screen = Extras.treasureRow(fishing, 0, words, clicks, of)!!
         assertEquals("Üblich · Rang: 3/8", plain(screen.title))
         assertEquals(
-            "3,5 % deiner Fänge · 3 Gegenstände, je etwa 1 von 86\n{item.minecraft.leather_boots}\n{item.minecraft.wooden_sword}\n{item.minecraft.lapis_lazuli} ×20",
+            "3,5 % deiner Fänge · 3 Gegenstände, je etwa 1\u00A0von\u00A086\n{item.minecraft.leather_boots}\n{item.minecraft.wooden_sword}\n{item.minecraft.lapis_lazuli} ×20",
             body(screen),
         )
         assertEquals(listOf<Nav>(of), screen.buttons.map { it.nav })
@@ -207,9 +262,9 @@ class ExtrasTest {
         val hylian = archaeology.copy(kind = TreasureKind.HYLIAN_LUCK, name = "Hylian Glück", chance = 2.5, level = 5, unlockLevel = 10, nextLevel = null)
         val lines = body(Extras.treasures(hylian, words, bedrock = false, clicks, Nav.Overview)).split("\n")
         assertEquals("Level-Voraussetzung: 10", lines[0])
-        assertEquals("Ein Schatz in 2,5 % der Pflanzen, die du mit einem Schwert abbaust (etwa 1 von 40)", lines[1])
+        assertEquals("Ein Schatz in 2,5 % der Pflanzen, die du mit einem Schwert abbaust (etwa 1\u00A0von\u00A040)", lines[1])
         Texts.current = Texts.load(java.util.Locale.US)
-        assertEquals("A treasure in 2.5 % of the plants you break with a sword (about 1 in 40)", plain(Extras.summary(hylian)!!))
+        assertEquals("A treasure in 2.5 % of the plants you break with a sword (about 1\u00A0in\u00A040)", plain(Extras.summary(hylian)!!))
     }
 
     /** White for every number a treasure view gives: the item's chance, the rarity's share, the odds. */
@@ -228,8 +283,8 @@ class ExtrasTest {
         val list = Extras.treasureRow(archaeology, 0, words, clicks, Nav.Treasures(TreasureKind.ARCHAEOLOGY, Nav.Overview))!!
         assertEquals(listOf("10 %", "0,13 %"), whiteParts(list.body.single().text))
         val rarity = Extras.treasureRow(fishing, 0, words, clicks, Nav.Treasures(TreasureKind.FISHING, back))!!.body.single().text
-        assertEquals(listOf("3,5 %", "3", "1 von 86"), whiteParts(rarity).take(3))
-        assertEquals(listOf("7,25 %", "1 von 14"), whiteParts(Extras.summary(fishing)!!))
+        assertEquals(listOf("3,5 %", "3", "1\u00A0von\u00A086"), whiteParts(rarity).take(3))
+        assertEquals(listOf("7,25 %", "1\u00A0von\u00A014"), whiteParts(Extras.summary(fishing)!!))
         // No grey anywhere but the soft words
         for (c in listOf(hover, list.body.single().text, rarity)) assertFalse(NamedTextColor.GRAY in colours(c).filter { it != Screens.SOFT })
     }
@@ -257,6 +312,27 @@ class ExtrasTest {
         val list = Extras.treasureRow(page, 0, words, clicks, Nav.Treasures(TreasureKind.HYLIAN_LUCK, Nav.Overview))!!
         assertTrue(body(list).startsWith("Blöcke: {block.minecraft.flower_pot}, {block.minecraft.potted_plant_1}"), body(list))
         assertEquals("{block.minecraft.flower_pot} +39 weitere", plain(list.title).trim())
+    }
+
+    @Test
+    fun `a row mcMMO's config names by group - the group's word, the blocks still in its hover`() {
+        val group = pots.copy(group = Extras.groupName(listOf("Pots")))
+        assertEquals("Blumentöpfe", plain(Extras.rowName(group)))
+        val line = Extras.rowLine(TreasureKind.HYLIAN_LUCK, group)
+        assertEquals("Blumentöpfe", plain(line))
+        assertTrue(plain(line.hoverEvent()!!.value() as Component).startsWith("Blöcke\n{block.minecraft.flower_pot}, "))
+        assertEquals("Büsche, Blumen", plain(Extras.groupName(listOf("Bushes", "Flowers"))!!))
+        // A plain block, or nothing in common: the block's own name, as before
+        assertNull(Extras.groupName(listOf("Short_Grass")))
+        assertNull(Extras.groupName(listOf("Pots", "Short_Grass")))
+        assertNull(Extras.groupName(emptyList()))
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            for (word in listOf("bushes", "flowers", "pots")) {
+                val label = Texts.current.get("menu.treasures.group.$word")
+                assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.BUTTON_WIDTH), "$name: $label")
+            }
+        }
     }
 
     /**
@@ -409,32 +485,30 @@ class ExtrasTest {
     }
 
     @Test
-    fun `boosts - the event for everyone, the player's own perks, and the two together`() {
-        val b = boosts(event = names.associateWith { if (it == "Bergbau") 3.0 else 2.0 }, perk = 1.5)
-            .copy(since = 80 * 60_000L, luck = listOf("Angeln", "Graben"), cooldown = 50, endurance = 4)
-        val screen = Extras.boosts(b, bedrock = false, clicks, Nav.Overview)
+    fun `the event's hover - since when, and per skill which, highest first`() {
+        val b = boosts(event = names.associateWith { if (it == "Bergbau") 3.0 else 2.0 }, perk = 1.5).copy(since = 80 * 60_000L)
         assertEquals(
-            listOf(
-                "Für alle · läuft seit 1 Std. 20 Min.\nBergbau ×3 · ×2 auf jeden anderen Skill",
-                "Deine\nErfahrung: ×1,5 auf jeden Skill\nGlück: Angeln, Graben · Fähigkeiten, die vom Zufall abhängen, lösen ein Drittel öfter aus\n" +
-                    "Schnelle Erholung: Abklingzeiten 50 % kürzer\nAusdauer: Superfähigkeiten halten 4 s länger",
-                "Zusammen\nBergbau ×4,5 · ×3 auf jeden anderen Skill",
-            ),
-            screen.body.map { plain(it.text) },
+            "XP-Event\nLäuft seit 1 Std. 20 Min.\n×3 Bergbau\n×2 Angeln, Graben, Holzfällen\nErfahrung: ×1,5",
+            plain(Extras.boostHover(b)),
         )
-        assertEquals(Screens.HIGHLIGHT, colours(screen.body[0].text).first())
-        assertEquals(listOf<Nav>(Nav.Overview), screen.buttons.map { it.nav })
+        // One rate for every skill needs no list; mcMMO 2.2 has no time
+        assertEquals("XP-Event", plain(Extras.boostHover(boosts(event = names.associateWith { 2.0 }))))
+        assertEquals("XP-Rate", plain(Extras.boostHover(boosts(event = names.associateWith { 2.0 }).copy(announced = false))))
+        val perk = plain(Extras.boostHover(boosts(perk = 1.5)))
+        assertEquals("Erfahrung\n${Texts.current.get("menu.boosts.perk.hint")}", perk)
     }
 
     @Test
-    fun `boosts - only what applies, a rate below normal in white, and a sentence when there is nothing`() {
-        assertEquals(listOf("Deine\nErfahrung: ×1,5 auf jeden Skill"), Extras.boosts(boosts(perk = 1.5), false, clicks, Nav.Overview).body.map { plain(it.text) })
-        val below = Extras.boosts(boosts(event = names.associateWith { 0.5 }), false, clicks, Nav.Overview)
-        assertEquals(1, below.body.size)
-        assertFalse(Screens.HIGHLIGHT in colours(below.body[0].text))
-        assertEquals(listOf(Texts.current.get("menu.boosts.none")), Extras.boosts(Boosts(), false, clicks, Nav.Overview).body.map { plain(it.text) })
-        // The server's own normal is no boost
-        assertFalse(boosts(normal = 2.0).event)
+    fun `an event that just started - never 0 min`() {
+        assertEquals("Gerade gestartet", Extras.running(59_000))
+        assertEquals("Läuft seit 1 Min.", Extras.running(60_000))
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("Just started", Extras.running(0))
+        assertEquals("Running for 2 h", Extras.running(120 * 60_000L))
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            assertFalse(Extras.running(10_000).contains('0'), name)
+        }
     }
 
     @Test
@@ -445,37 +519,60 @@ class ExtrasTest {
         assertEquals("XP-Rate: ×2 auf jeden Skill", plain(line))
         assertFalse(Screens.HIGHLIGHT in colours(line))
         assertEquals("XP-Rate: ×2 auf jeden Skill, mit deinem Bonus ×3", plain(Extras.boostText(quiet.copy(perks = names.associateWith { 1.5 }))!!))
-        val screen = Extras.boosts(quiet, bedrock = false, clicks, Nav.Overview)
-        assertFalse(Screens.HIGHLIGHT in colours(screen.body[0].text))
         val skill = quiet.copy(perks = names.associateWith { 1.5 }).of("Bergbau")!!
         assertFalse(skill.announced)
         val page = SkillPage(mining.copy(boost = skill), emptyList(), "F", "S", emptyList(), null, 3)
-        assertEquals("XP ×3 gerade jetzt · Server-Rate ×2, dein Bonus ×1,5 »", plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")[2])
+        assertEquals("XP ×3 gerade jetzt · Server-Rate ×2, dein Bonus ×1,5", plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")[2])
         // An announced one is gold, as before
         assertTrue(Screens.HIGHLIGHT in colours(Extras.boostText(quiet.copy(announced = true))!!))
+        // The server's own normal is no boost
+        assertFalse(boosts(normal = 2.0).event)
     }
 
     private val skills = names.mapIndexed { i, name -> SkillEntry("SKILL$i", name, "iron_pickaxe", 100, 10, 100) }
 
     @Test
-    fun `the overview - a gold event line and the settings link, each the whole line a link`() {
-        val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5)
-        val screen = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = false, clicks)
-        val lines = (screen.body.single().text.children())
+    fun `the overview - the settings link on the power line, the gold event line under it, no link but a hover`() {
+        val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5).copy(since = 5 * 60_000L)
+        val screen = Screens.overview(Overview(3510, 36, skills, boosts = b, settings = true), words, bedrock = false, clicks)
         val text = plain(screen.body.single().text).split("\n")
-        assertEquals("★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3 »", text[1])
-        assertEquals("Deine Einstellungen »", text[2])
-        val links = lines.filter { linkTarget(it) != null }.map(::linkTarget)
-        assertEquals(listOf<Nav>(Nav.Boosts(Nav.Overview), Nav.Preferences(Nav.Overview)), links)
-        assertTrue(Screens.HIGHLIGHT in colours(screen.body.single().text))
+        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36 · Deine Einstellungen »", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
+        val lines = screen.body.single().text.children()
+        assertEquals(listOf<Nav>(Nav.Preferences(Nav.Overview)), lines.mapNotNull(::linkTarget))
+        val event = lines.last()
+        assertNull(event.clickEvent())
+        assertFalse(TextDecoration.UNDERLINED in decorations(event))
+        assertTrue(plain(event.hoverEvent()!!.value() as Component).contains("Läuft seit 5 Min."))
+        assertTrue(Screens.HIGHLIGHT in colours(event))
         assertEquals(skills.size + 1, screen.buttons.size)
     }
 
     @Test
-    fun `the overview - a perk alone is a soft line, no gold, and nothing at all without a boost`() {
+    fun `the overview - the settings link on its own line where the power line can't hold it`() {
+        // A server's own, longer words for the link
+        val override = kotlin.io.path.createTempFile(suffix = ".properties").toFile()
+        override.writeText("menu.title.preferences=Deine persönlichen Einstellungen für alle mcMMO-Schalter\n")
+        Texts.current = Texts.load(java.util.Locale.GERMANY, override)
+        override.delete()
+        val long = Overview(1_234_567, 1_234, skills, settings = true)
+        assertFalse(Extras.fitsOneLine(Screens.powerLevel(long.power) + Screens.SEPARATOR + Screens.place(1_234) + Screens.SEPARATOR + Extras.PREFERENCES + Screens.MORE))
+        val text = plain(Screens.overview(long, words, bedrock = false, clicks).body.single().text).split("\n")
+        assertEquals(listOf("Gesamtlevel 1.234.567 · Platz 1.234", "Deine persönlichen Einstellungen für alle mcMMO-Schalter »"), text)
+        // Fits in every bundled language with a four-digit power level and a three-digit place
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            val line = Screens.powerLevel(5_100) + Screens.SEPARATOR + Screens.place(333) + Screens.SEPARATOR + Extras.PREFERENCES + Screens.MORE
+            assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
+        }
+    }
+
+    @Test
+    fun `the overview - a perk alone is a soft line, no gold, no link, and nothing at all without a boost`() {
         val perk = Screens.overview(Overview(100, null, skills, boosts = boosts(perk = 1.5)), words, bedrock = false, clicks)
-        assertEquals("Gesamtlevel 100\nDeine XP: ×1,5 »", plain(perk.body.single().text))
+        assertEquals("Gesamtlevel 100\nDeine XP: ×1,5", plain(perk.body.single().text))
         assertFalse(Screens.HIGHLIGHT in colours(perk.body.single().text))
+        assertNull(linkTarget(perk.body.single().text))
+        assertNotNull(perk.body.single().text.children().last().hoverEvent())
         assertEquals("Gesamtlevel 100", plain(Screens.overview(Overview(100, null, skills, boosts = boosts()), words, false, clicks).body.single().text))
     }
 
@@ -487,39 +584,55 @@ class ExtrasTest {
     }
 
     @Test
-    fun `the overview on Bedrock - Boosts the first button while a boost applies, Your settings the last, no links`() {
+    fun `the overview on Bedrock - the event as plain text, Your settings the last button, no links`() {
         val b = boosts(event = names.associateWith { 2.0 })
         val screen = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = true, clicks)
-        assertEquals(Nav.Boosts(Nav.Overview), screen.buttons.first().nav)
         assertEquals(Nav.Preferences(Nav.Overview), screen.buttons.last().nav)
+        assertEquals(skills.size + 2, screen.buttons.size)
         assertNull(linkTarget(screen.body.single().text))
-        assertFalse(plain(screen.body.single().text).contains("»"))
+        assertEquals("Gesamtlevel 100\n★ XP-Event: ×2 auf jeden Skill", plain(screen.body.single().text))
         val none = Screens.overview(Overview(100, null, skills, boosts = boosts()), words, bedrock = true, clicks)
-        assertTrue(none.buttons.none { it.nav is Nav.Boosts || it.nav is Nav.Preferences })
+        assertTrue(none.buttons.none { it.nav is Nav.Preferences })
     }
 
     private val mining = SkillEntry("MINING", "Bergbau", "iron_pickaxe", 650, 4210, 14020)
 
     @Test
-    fun `a skill page - what it gains right now under the bar, and from what, the whole line a link to Boosts`() {
+    fun `a skill page - what it gains right now under the bar, and from what, in one colour each and no link`() {
         val entry = mining.copy(boost = SkillBoost(event = 3.0, perk = 1.5, total = 4.5))
         val page = SkillPage(entry, emptyList(), "F", "S", emptyList(), null, 3)
-        val screen = Screens.skill(page, words, bedrock = false, clicks)
-        val lines = plain(screen.body[0].text).split("\n")
-        assertEquals("XP ×4,5 gerade jetzt · Event ×3, dein Bonus ×1,5 »", lines[2])
-        assertEquals(Nav.Boosts(Nav.Skill("MINING")), linkTarget(screen.body[0].text))
+        for (bedrock in listOf(false, true)) {
+            val screen = Screens.skill(page, words, bedrock, clicks)
+            val lines = plain(screen.body[0].text).split("\n")
+            assertEquals("XP ×4,5 gerade jetzt · Event ×3, dein Bonus ×1,5", lines[2])
+            assertNull(linkTarget(screen.body[0].text))
+            assertFalse(Screens.LINK in colours(screen.body[0].text))
+            assertTrue(screen.buttons.none { plain(it.label).contains("Boost") })
+        }
         // The overview's tooltip says the same, without the parts
         assertTrue(plain(Screens.skillTooltip(entry, words)).contains("XP ×4,5 gerade jetzt"))
         val perk = Screens.skill(page.copy(skill = mining.copy(boost = SkillBoost(null, 1.5, 1.5))), words, false, clicks)
-        assertEquals("Deine XP: ×1,5 »", plain(perk.body[0].text).split("\n")[2])
+        assertEquals("Deine XP: ×1,5", plain(perk.body[0].text).split("\n")[2])
     }
 
     @Test
-    fun `a skill page on Bedrock - Boosts the first button, the line without its arrow`() {
-        val page = SkillPage(mining.copy(boost = SkillBoost(3.0, null, 3.0)), emptyList(), "F", "S", emptyList(), null, 3)
-        val screen = Screens.skill(page, words, bedrock = true, clicks)
-        assertEquals(Nav.Boosts(Nav.Skill("MINING")), screen.buttons.first().nav)
-        assertEquals("XP ×3 gerade jetzt", plain(screen.body[0].text).split("\n")[2])
+    fun `a skill page - Luck where it covers the skill, Fast Recovery and Endurance under the cooldown`() {
+        val b = boosts().copy(luck = listOf("Bergbau"), cooldown = 50, endurance = 4)
+        val page = SkillPage(mining, emptyList(), "F", "S", emptyList(), "Super-Brecher ist bereit!", 3, boosts = b)
+        val lines = plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")
+        assertEquals(
+            listOf(
+                "Super-Brecher ist bereit!", "Schnelle Erholung: Abklingzeiten 50 % kürzer", "Ausdauer: Superfähigkeiten halten 4 s länger",
+                "Glück: Fähigkeiten, die vom Zufall abhängen, lösen ein Drittel öfter aus",
+            ),
+            lines.takeLast(4),
+        )
+        // No super ability, no cooldown perks; a skill Luck doesn't cover, no Luck
+        val plainPage = plain(Screens.skill(page.copy(cooldown = null, skill = mining.copy(name = "Graben")), words, false, clicks).body[0].text)
+        assertFalse(plainPage.contains("Erholung") || plainPage.contains("Ausdauer") || plainPage.contains("Glück"), plainPage)
+        // Not on another player's page
+        val other = plain(Screens.skill(page.copy(player = "Notch"), words, false, clicks, of = Nav.Player("Notch", Nav.Overview)).body[0].text)
+        assertFalse(other.contains("Glück"), other)
     }
 
     @Test
@@ -544,7 +657,7 @@ class ExtrasTest {
             Extras.treasures(fishing, words, bedrock = true, clicks, back),
             Extras.treasureRow(fishing, 0, words, clicks, Nav.Treasures(TreasureKind.FISHING, back))!!,
             Extras.preferences(all, bedrock = true, clicks, Nav.Overview),
-            Extras.boosts(boosts(perk = 1.5).copy(cooldown = 50), bedrock = true, clicks, Nav.Overview),
+            Screens.overview(Overview(100, null, skills, boosts = boosts(perk = 1.5).copy(cooldown = 50), settings = true), words, bedrock = true, clicks),
         ).map(Screens::forBedrock)
         for (screen in screens) {
             for (label in screen.buttons.map { it.label }) {

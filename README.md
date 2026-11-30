@@ -11,6 +11,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 
 - **Your skills at a glance.** A quick overview of all your skills and their levels.
 - **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, and your next goals.
+- **XP events and perks where they apply.** A running XP event under your power level, since when and for which skills in its hover; on each skill's page what it gains right now, and your Luck, Fast Recovery and Endurance perks next to what they change.
 - **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
 - **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
 - **A single command.** Remember just one command: `/skills`.
@@ -34,8 +35,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills top [skill]` – opens a leaderboard
 - `/skills treasures` – what Fishing's Treasure Hunter can find at your rank, and how likely (Shake, Archaeology and Hylian Luck are on their skills' pages)
 - `/skills settings` – your mcMMO switches: super abilities, skill messages, level-up sound, XP bars
-- `/skills boosts` – a running XP event and your own perks
-- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission). `top`, `treasures`, `settings` and `boosts` come first, so a player with one of those names is reached with `/inspect <name>`.
+- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission). `top`, `treasures` and `settings` come first, so a player with one of those names is reached with `/inspect <name>`.
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
 **Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).
@@ -45,7 +45,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | Option | Default | |
 |---|---|---|
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
-| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …) open the menus; from mcMMO 2.3.000 also `/xprate`, `/xprate show` (Boosts) and `/mmoxpbar` (Your settings), alone, without arguments. `false`: they answer in chat, and only `/skills` opens the menus. |
+| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …) open the menus; from mcMMO 2.3.000 also `/mmoxpbar` (Your settings), alone, without arguments. `false`: they answer in chat, and only `/skills` opens the menus. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
 | `updates.check` | `true` | Checks Modrinth for new versions and tells operators on join. |
 | `updates.auto-update` | `false` | Downloads new releases of the same major version automatically, installed at the next restart. |

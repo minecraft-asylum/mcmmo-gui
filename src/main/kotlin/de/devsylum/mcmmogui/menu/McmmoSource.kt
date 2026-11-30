@@ -421,7 +421,6 @@ object Nodes {
     const val INSPECT_HIDDEN = "mcmmo.commands.inspect.hidden"
     const val MCRANK_OTHERS = "mcmmo.commands.mcrank.others"
     const val MCRANK_FAR = "mcmmo.commands.mcrank.others.far"
-    const val XPRATE_SHOW = "mcmmo.commands.xprate.show"
 
     /** PerksUtils.handleActivationPerks */
     val ENDURANCE = listOf("twelveseconds", "eightseconds", "fourseconds").map { "mcmmo.perks.activationtime.$it" }

@@ -18,8 +18,16 @@ object Format {
         return decimals(shown, 2) + " %"
     }
 
-    /** "1 in 12,000": the chance [percent] as odds, to two significant figures. */
-    fun oneIn(percent: Double): String = Texts.current.get("menu.one-in", number(odds(percent)))
+    /**
+     * "1 in 12,000": the chance [percent] as odds, to two significant figures. One unit: its spaces don't break (the
+     * client wraps a dialog's text only at a plain space, and draws a no-break space a pixel wider).
+     */
+    fun oneIn(percent: Double): String = unbroken(Texts.current.get("menu.one-in", number(odds(percent))))
+
+    const val NO_BREAK = '\u00A0'
+
+    /** [text] with its spaces as no-break spaces: kept on one line. */
+    fun unbroken(text: String): String = text.replace(' ', NO_BREAK)
 
     /** Two significant figures of 100 / [percent]; 1 for a sure thing. */
     fun odds(percent: Double): Int {

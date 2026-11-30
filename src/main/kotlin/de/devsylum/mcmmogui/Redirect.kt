@@ -29,8 +29,7 @@ object Redirect {
      * (`/bergbau ?` → `/mining ?`). [command]: mcMMO's plugin.yml name the server runs for a label, aliases and
      * namespaces resolved; null for no command of mcMMO's. [mayRun] is not asked for `/inspect`, which Peek decides.
      * [others]: who `/mcrank <name>` means, null where mcMMO would refuse it. [from23]: mcMMO 2.3.000 or newer, where
-     * bare `/xprate` and `/xprate show` open Boosts and bare `/mmoxpbar` Your settings; before, mcMMO keeps them. Null
-     * leaves the line to the server.
+     * bare `/mmoxpbar` opens Your settings; before, mcMMO keeps it. Null leaves the line to the server.
      */
     fun forMessage(
         message: String,
@@ -55,7 +54,6 @@ object Redirect {
 
     fun target(command: String, args: List<String>, skills: Skills, from23: Boolean = false): Nav? = when (command) {
         // Every form that changes something stays with mcMMO
-        XPRATE -> if (from23 && (args.isEmpty() || args.size == 1 && args[0].equals(SHOW, ignoreCase = true))) Nav.Boosts(Nav.Overview) else null
         MMOXPBAR -> if (from23 && args.isEmpty()) Nav.Preferences(Nav.Overview) else null
         // A number alone is a page of the overall list, not a skill
         MCTOP -> when {
@@ -90,8 +88,6 @@ object Redirect {
     const val INSPECT = "inspect"
     const val MCMMO = "mcmmo"
     const val MCSTATS = "mcstats"
-    const val XPRATE = "xprate"
     const val MMOXPBAR = "mmoxpbar"
-    private const val SHOW = "show"
     private const val GUIDE = "?"
 }

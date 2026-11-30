@@ -117,7 +117,6 @@ class SkillMenu(
                 if (!switches.any) return open(player, target.back)
                 show(player, target) { Extras.preferences(switches, bedrock, it, target.back, done?.text, extras.blastMining(), done?.refused == true) }
             }
-            is Nav.Boosts -> show(player, target) { Extras.boosts(extras.boosts(player, mmo), bedrock, it, target.back, icons) }
             Nav.Close, Nav.Again, is Nav.Run -> close(player)
         }
     }

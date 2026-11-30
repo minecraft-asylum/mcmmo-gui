@@ -25,6 +25,7 @@ import org.bukkit.Material
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.PotionMeta
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
@@ -33,7 +34,7 @@ import java.util.logging.Logger
 import kotlin.math.roundToInt
 
 /**
- * McmmoSource's reads for the treasure views, Your settings and Boosts. Main thread. mcMMO's public API has none of
+ * McmmoSource's reads for the treasure views, Your settings and the boost lines. Main thread. mcMMO's public API has none of
  * it (no treasures, rates, perks or switches in com.gmail.nossr50.api), so these are mcMMO's internals, each read
  * the way mcMMO's own commands read it.
  */
@@ -168,13 +169,16 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         }
         val gate = if (kind == TreasureKind.HYLIAN_LUCK) RankUtils.getRankUnlockLevel(sub, 1) else 0
         val levels = TreasureMath.byLevel(entries, level, gate, kind == TreasureKind.HYLIAN_LUCK, lucky) ?: return null
+        val droppers = if (kind == TreasureKind.HYLIAN_LUCK) droppers("Hylian_Luck") else emptyMap()
         val rows = levels.groups.map { group ->
             val names = group.blocks.map(::blockName)
             val first = TreasureMath.shortest(group.blocks)
+            val words = TreasureMath.sharedDroppers(group.items.map { (treasure, _) -> treasure.drop.type.name }, droppers)
             TreasureRow(
                 names[first],
                 items = group.items.map { (treasure, share) -> copy(treasure.drop, share) },
                 others = names.filterIndexed { i, _ -> i != first },
+                group = Extras.groupName(words),
             )
         }
         return TreasurePage(
@@ -190,15 +194,52 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         )
     }
 
+    /**
+     * Each treasure's Drops_From as the server's treasures.yml writes it, by material name: "Bushes", "Flowers",
+     * "Pots" are the words mcMMO expands into blocks (TreasureConfig.registerHylianDrops), which the menu then names
+     * a row by instead of one of its blocks. Read from the YAML mcMMO loaded, which TreasureConfig keeps no getter for.
+     */
+    private fun droppers(section: String): Map<String, List<String>> = optional("$section's Drops_From", emptyMap()) {
+        val yaml = Reflection.loadedYaml?.get(TreasureConfig.getInstance()) as? org.bukkit.configuration.ConfigurationSection
+            ?: return@optional emptyMap()
+        val entries = yaml.getConfigurationSection(section) ?: return@optional emptyMap()
+        val out = LinkedHashMap<String, MutableList<String>>()
+        for (key in entries.getKeys(false)) {
+            val material = Material.matchMaterial(key.substringBefore('|')) ?: continue
+            val list = out.getOrPut(material.name) { mutableListOf() }
+            for (word in entries.getStringList("$key.Drops_From")) if (word !in list) list += word
+        }
+        out
+    }
+
     /** In the client's words; mcMMO's keys are material names written "Grass_Block". */
     private fun blockName(block: String): Component =
         Material.matchMaterial(block)?.let { Component.translatable(it.translationKey) } ?: text(block.replace('_', ' '))
 
-    /** Type, amount and custom name only; the stack itself is never kept, shown or changed. */
+    /**
+     * Type, amount, custom name and a potion's kind only; the stack itself is never kept, shown or changed. A potion
+     * is named and coloured as Minecraft does it from its base type and effects, which mcMMO sets on the stack's
+     * PotionMeta from the config's PotionData.
+     */
     private fun copy(stack: ItemStack, chance: Double? = null): TreasureItem {
         val type = stack.type
-        val name = stack.itemMeta?.takeIf { it.hasDisplayName() }?.let { @Suppress("DEPRECATION") Legacy.strip(it.displayName).trim() }
-        return TreasureItem(type.name.lowercase(java.util.Locale.ROOT), type.translationKey, maxOf(1, stack.amount), name?.ifEmpty { null }, chance)
+        val id = type.name.lowercase(java.util.Locale.ROOT)
+        val meta = stack.itemMeta
+        val name = meta?.takeIf { it.hasDisplayName() }?.let { @Suppress("DEPRECATION") Legacy.strip(it.displayName).trim() }
+        val potion = (meta as? PotionMeta)?.takeIf { id in Potions.ITEMS }?.let { potion(type, it) }
+        return TreasureItem(
+            id, potion?.first ?: type.translationKey, maxOf(1, stack.amount), name?.ifEmpty { null }, chance, potion?.second,
+        )
+    }
+
+    /** The potion's name key and colour; null where this server's API can't tell. */
+    private fun potion(type: Material, meta: PotionMeta): Pair<String, Int>? = optional("potion data", null) {
+        val base = meta.basePotionType
+        val effects = (base?.potionEffects.orEmpty() + meta.customEffects).map { Potions.Effect(it.type.color.asRGB(), it.amplifier, it.hasParticles()) }
+        val custom = if (meta.hasColor()) meta.color?.asRGB() else null
+        // Bukkit deprecates PotionType's key for the registry's; it is the same name, in every release
+        @Suppress("DEPRECATION") val key = base?.key?.key
+        Potions.translationKey(type.translationKey, key) to Potions.color(custom, effects)
     }
 
     // ---------- Your settings ----------
@@ -339,6 +380,7 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
     internal object Reflection {
         val disabledBars: Field? = field(DISABLED_BARS)
         val originalXpRate: Field? = field(ORIGINAL_XP_RATE)
+        val loadedYaml: Field? = field(LOADED_YAML)
     }
 
     /** [fallback] if a change in mcMMO broke [read], logged once per [what]. */
@@ -377,7 +419,9 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
 
         internal val DISABLED_BARS = Member("com/gmail/nossr50/util/experience/ExperienceBarManager", "disabledBars")
         internal val ORIGINAL_XP_RATE = Member("com/gmail/nossr50/commands/XprateCommand", "ORIGINAL_XP_RATE")
-        internal val FIELDS = listOf(DISABLED_BARS, ORIGINAL_XP_RATE)
+        /** BukkitConfig's YamlConfiguration as loaded: the treasures' Drops_From words before mcMMO expands them. */
+        internal val LOADED_YAML = Member("com/gmail/nossr50/config/BukkitConfig", "config")
+        internal val FIELDS = listOf(DISABLED_BARS, ORIGINAL_XP_RATE, LOADED_YAML)
 
         private fun owner(member: Member, loader: ClassLoader): Class<*> = Class.forName(member.owner.replace('/', '.'), false, loader)
 

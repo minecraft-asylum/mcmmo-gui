@@ -323,18 +323,23 @@ class LinkageTest {
         assertEquals(emptyList(), missing("spigot", "spigotMax", listOf("org/bukkit/", "net/md_5/")))
 
     /**
-     * McmmoExtras.Reflection: private fields mcMMO has no getter for, looked up the way the plugin looks them up. Both
-     * are only read; a release without them hides the XP-bar switch, or falls back to the rate captured at startup.
+     * McmmoExtras.Reflection: non-public fields mcMMO has no getter for, looked up the way the plugin looks them up.
+     * All are only read; a release without them hides the XP-bar switch, falls back to the rate captured at startup,
+     * or names Hylian Luck's rows by a block. Types by name: the YAML class is the linked Spigot API's own.
      */
     @Test
     fun `the private fields McmmoExtras reads are in every release linked against`() {
-        val types = mapOf(McmmoExtras.DISABLED_BARS to java.util.HashSet::class.java, McmmoExtras.ORIGINAL_XP_RATE to Double::class.javaPrimitiveType)
+        val types = mapOf(
+            McmmoExtras.DISABLED_BARS to "java.util.HashSet",
+            McmmoExtras.ORIGINAL_XP_RATE to "double",
+            McmmoExtras.LOADED_YAML to "org.bukkit.configuration.file.YamlConfiguration",
+        )
         assertEquals(McmmoExtras.FIELDS.toSet(), types.keys)
         for ((version, path) in mcmmo() + gate()) {
             val loader = loader(path)
             for (member in McmmoExtras.FIELDS) {
                 val field = McmmoExtras.field(member, loader) ?: throw AssertionError("mcMMO $version: no $member")
-                assertEquals(types[member], field.type, "mcMMO $version: $member")
+                assertEquals(types[member], field.type.name, "mcMMO $version: $member")
             }
         }
     }

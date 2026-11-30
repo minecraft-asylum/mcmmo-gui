@@ -39,7 +39,6 @@ sealed interface Nav {
     /** One row of [of] as a list: Bedrock and clients without icons. */
     data class TreasureRow(val of: Treasures, val row: Int) : Nav
     data class Preferences(val back: Nav) : Nav
-    data class Boosts(val back: Nav) : Nav
     /** Runs [action], then draws [then]; recorded as [then], so Again never runs it twice. */
     data class Run(val action: Action, val then: Nav) : Nav
 }
@@ -158,10 +157,14 @@ object Screens {
             button(iconLabel(LEADERBOARD + MORE, LEADERBOARD_ICON, GRID_BUTTON_WIDTH, !sprites), null, GRID_BUTTON_WIDTH, board, clicks)
         val title = text(overviewTitle(overview.player))
         // Boosts and settings are the viewer's own: none of it on another player's overview
-        val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock, clicks) }
+        val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
         val settings = overview.settings && of == null
-        val lines = listOfNotNull(power, boost, if (settings && !bedrock) Extras.settingsLink(clicks) else null)
-        if (bedrock && boost != null) buttons = listOf(button(text(Extras.BOOSTS), null, GRID_BUTTON_WIDTH, Nav.Boosts(Nav.Overview), clicks)) + buttons
+        val link = if (settings && !bedrock) Extras.settingsLink(clicks) else null
+        // "Power Level 3,510 · Rank #36 · Your settings »" where the line holds it; else the link on the next line
+        val powerText = powerLevel(overview.power) + (overview.powerRank?.let { SEPARATOR + place(it) } ?: "")
+        val together = link?.takeIf { Extras.fitsOneLine(powerText + SEPARATOR + Extras.PREFERENCES + MORE) }
+        val first = if (together != null) Component.textOfChildren(power, text(SEPARATOR, SOFT), together) else power
+        val lines = listOfNotNull(first, link.takeIf { together == null }, boost)
         if (bedrock && settings) buttons = buttons + button(text(Extras.PREFERENCES), null, GRID_BUTTON_WIDTH, Nav.Preferences(Nav.Overview), clicks)
         val body = listOf(Body(lines(lines), BODY_WIDTH))
         return if (of == null) Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
@@ -226,8 +229,17 @@ object Screens {
         }
         // Under the XP line and its bar: the viewer's own page only
         val boost = entry.boost?.takeIf { of == null }
-        boost?.let { summary.add(if ((entry.xpToNext ?: 0) > 0) 2 else 1, Extras.skillBoostLine(it, bedrock, clicks, self)) }
+        boost?.let { summary.add(if ((entry.xpToNext ?: 0) > 0) 2 else 1, Extras.skillBoostLine(it)) }
         page.cooldown?.let { summary += text(it, SOFT) }
+        // The viewer's perks where they apply: Fast Recovery and Endurance under the super ability's cooldown, Luck
+        // on each skill it covers
+        page.boosts?.takeIf { of == null }?.let { boosts ->
+            if (page.cooldown != null) {
+                boosts.cooldown?.let { summary += Extras.cooldownPerkLine(boosts.names, it) }
+                boosts.endurance?.let { summary += Extras.endurancePerkLine(boosts.names, it) }
+            }
+            if (entry.name in boosts.luck) summary += Extras.luckLine(boosts.names)
+        }
 
         val body = mutableListOf(Body(lines(summary), BODY_WIDTH))
         if (page.abilities.isNotEmpty()) {
@@ -252,11 +264,7 @@ object Screens {
         }
         val name = text(titled(entry.name, page.player))
         val title = (if (noIcon) null else sprite(entry.icon))?.let { Component.textOfChildren(it, text(" "), name) } ?: name
-        val own = if (of != null) emptyList() else {
-            // Bedrock's body can't be tapped: Boosts is a button there, first while a boost applies
-            listOfNotNull(boost?.takeIf { bedrock }?.let { button(text(Extras.BOOSTS), null, BUTTON_WIDTH, Nav.Boosts(self), clicks) }) +
-                page.treasures.map { (kind, name) -> Extras.treasureButton(kind, name, noIcon, clicks, self) }
-        }
+        val own = if (of != null) emptyList() else page.treasures.map { (kind, name) -> Extras.treasureButton(kind, name, noIcon, clicks, self) }
         return withBack(title, body, own + listOf(guide, board), 2, of ?: Nav.Overview, clicks)
     }
 
