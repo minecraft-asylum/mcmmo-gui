@@ -1,6 +1,5 @@
 package de.devsylum.mcmmogui
 
-import com.gmail.nossr50.commands.skills.SkillCommand
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
@@ -31,10 +30,9 @@ class CommandRedirect(
 ) : Listener {
 
     private val skills = object : Redirect.Skills {
-        override fun ofCommand(command: String): String? = PrimarySkillType.entries
-            .firstOrNull { it.toString().lowercase(Locale.ENGLISH) == command }
-            // Spears below 1.21.11: the command is in mcMMO's plugin.yml, but nothing runs it
-            ?.takeIf { mcMMO.p.getCommand(command)?.executor is SkillCommand }?.name
+        // Only the skills the menu shows (McmmoSource.skills): a command mcMMO declares but doesn't run stays its own
+        override fun ofCommand(command: String): String? = source.skills()
+            .firstOrNull { it.toString().lowercase(Locale.ENGLISH) == command }?.name
 
         override fun match(name: String): String? = source.match(name)?.name
         override fun isChild(id: String): Boolean = SkillTools.isChildSkill(PrimarySkillType.valueOf(id))
