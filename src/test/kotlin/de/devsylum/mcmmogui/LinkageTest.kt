@@ -320,4 +320,50 @@ class LinkageTest {
     @Test
     fun `the Spigot platform links against Spigot 26_3`() =
         assertEquals(emptyList(), missing("spigot", "spigotMax", listOf("org/bukkit/", "net/md_5/")))
+
+    /**
+     * McmmoExtras.Reflection: private fields mcMMO has no getter for. Written out by hand, so a field it starts
+     * reading belongs here too. Both are only read; a release without them hides the XP-bar switch, or falls back to
+     * the rate captured at startup.
+     */
+    @Test
+    fun `the private fields McmmoExtras reads are in every release linked against`() {
+        for ((version, path) in mcmmo() + gate()) {
+            val loader = loader(path)
+            fun field(owner: String, name: String) = try {
+                Class.forName(owner, false, loader).getDeclaredField(name).type
+            } catch (e: ReflectiveOperationException) {
+                throw AssertionError("mcMMO $version: $owner has no $name", e)
+            }
+            assertEquals(java.util.HashSet::class.java, field("com.gmail.nossr50.util.experience.ExperienceBarManager", "disabledBars"), version)
+            assertEquals(Double::class.javaPrimitiveType, field("com.gmail.nossr50.commands.XprateCommand", "ORIGINAL_XP_RATE"), version)
+        }
+    }
+
+    private fun gate(): Map<String, String> = System.getProperties().stringPropertyNames()
+        .filter { it.startsWith("linkage.gate.mcmmo") }.associate { it.removePrefix("linkage.gate.mcmmo") to System.getProperty(it) }
+
+    /**
+     * McmmoExtras.GatedMembers: what it looks up by name, behind `from23`. Each is in the release the gate assumes
+     * (2.3.000) and in the one compiled against, and in neither 2.2 release, which is why it is gated and no plain
+     * call: the strict check above would fail on it.
+     */
+    @Test
+    fun `each version-gated member is there from mcMMO 2_3_000 and missing on 2_2`() {
+        val gate = gate()
+        assertEquals(setOf("2.3.000"), gate.keys)
+        val members = de.devsylum.mcmmogui.menu.McmmoExtras.GATED_MEMBERS.map { member ->
+            val (owner, rest) = member.split('.', limit = 2)
+            val name = rest.substringBefore('(')
+            Ref(owner, name, rest.substring(name.length), 'M')
+        }
+        assertEquals(3, members.size)
+        val releases = mcmmo() + gate
+        for ((version, path) in releases) {
+            val loader = loader(path)
+            for (ref in members) {
+                assertEquals(version >= "2.3.000", resolves(loader, ref), "mcMMO $version: $ref")
+            }
+        }
+    }
 }
