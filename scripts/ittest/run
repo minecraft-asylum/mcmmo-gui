@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # A real server with mcMMO and the plugin; SelfCheck must pass under each of the command's names.
 #
-#   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max [--minecraft X] [--plugin-jar J] [--keep]
+#   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max [--minecraft X] [--mcmmo V] [--cumulative-curve] [--plugin-jar J] [--keep]
 #
+# mcMMO is the one in artifacts.json, or with --mcmmo one of its older releases there. --cumulative-curve turns on
+# mcMMO's Experience_Formula.Cumulative_Curve, which before 2.3.000 needs the player online to count XP.
 # Versions come from gradle.properties; the canary is the newest stable Paper. Java: 21 below 26.1, 25 from it
 # (JAVA21 / JAVA25, else the setup-java variables, else `java`).
 set -euo pipefail
@@ -10,6 +12,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LANE=paper-max
 MINECRAFT=""
+MCMMO=""
+CUMULATIVE=false
 PLUGIN_JAR=""
 KEEP=false
 CACHE="${MCMMO_GUI_ITTEST_CACHE:-${ROOT}/build/ittest-cache}"
@@ -19,6 +23,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --lane) LANE="$2"; shift 2 ;;
     --minecraft) MINECRAFT="$2"; shift 2 ;;
+    --mcmmo) MCMMO="$2"; shift 2 ;;
+    --cumulative-curve) CUMULATIVE=true; shift ;;
     --plugin-jar) PLUGIN_JAR="$2"; shift 2 ;;
     --keep) KEEP=true; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -69,8 +75,15 @@ else
   fi
 fi
 
-MCMMO_URL="$(json 'd["mcmmo"]["url"]' < "${ROOT}/scripts/ittest/artifacts.json")"
-MCMMO_SHA="$(json 'd["mcmmo"]["sha256"]' < "${ROOT}/scripts/ittest/artifacts.json")"
+if [[ -n "${MCMMO}" ]]; then
+  mcmmo="d[\"mcmmo-older\"][\"${MCMMO}\"]"
+  json "${mcmmo}" < "${ROOT}/scripts/ittest/artifacts.json" >/dev/null 2>&1 || { echo "no mcMMO ${MCMMO} in artifacts.json" >&2; exit 2; }
+else
+  mcmmo='d["mcmmo"]'
+fi
+MCMMO_URL="$(json "${mcmmo}[\"url\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
+MCMMO_SHA="$(json "${mcmmo}[\"sha256\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
+echo "MCMMO-GUI-TEST mcMMO $(basename "${MCMMO_URL}" .jar | sed 's/^mcMMO-//')"
 MCMMO_JAR="${CACHE}/$(basename "${MCMMO_URL}")"
 [[ -f "${MCMMO_JAR}" ]] || curl -fsSL -o "${MCMMO_JAR}" "${MCMMO_URL}"
 [[ "$(sha "${MCMMO_JAR}")" == "${MCMMO_SHA}" ]] || { echo "mcMMO jar does not match its SHA-256" >&2; rm -f "${MCMMO_JAR}"; exit 20; }
@@ -80,10 +93,12 @@ if [[ -z "${PLUGIN_JAR}" ]]; then
   PLUGIN_JAR="$(ls -t "${ROOT}"/build/libs/mcMMO-GUI-*.jar | head -n1)"
 fi
 
-RUN="${ROOT}/build/ittest/${LANE}-$(date -u +%Y%m%dT%H%M%SZ)"
+RUN="${ROOT}/build/ittest/${LANE}${MCMMO:+-mcmmo-${MCMMO}}-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "${RUN}/plugins"
 cp "${SERVER_JAR}" "${RUN}/server.jar"
 cp "${MCMMO_JAR}" "${PLUGIN_JAR}" "${RUN}/plugins/"
+# mcMMO adds the rest of its defaults to the file
+if [[ "${CUMULATIVE}" == true ]]; then mkdir -p "${RUN}/plugins/mcMMO"; printf 'Experience_Formula:\n    Cumulative_Curve: true\n' > "${RUN}/plugins/mcMMO/experience.yml"; fi
 echo eula=true > "${RUN}/eula.txt"
 printf '%s\n' online-mode=false server-ip=127.0.0.1 "server-port=$((30000 + RANDOM % 20000))" level-type=minecraft\:flat generate-structures=false \
   view-distance=3 simulation-distance=3 > "${RUN}/server.properties"
@@ -115,6 +130,7 @@ expected="$( [[ "${PLATFORM}" == paper ]] && echo Paper || echo Spigot )"
 fail=0
 grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${expected}"; fail=1; }
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
+grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }
 results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
 sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
 grep 'failed: ' "${LOG}" || true
@@ -124,6 +140,6 @@ while IFS= read -r result; do
   [[ "${result}" =~ check:\ ([0-9]+)\ screens\ built\ on\ ${expected},\ 0\ failed ]] && (( BASH_REMATCH[1] > 50 )) && count=$((count + 1))
 done <<<"${results}"
 (( count == ${#LABELS[@]} )) || { echo "FAIL: ${count} of ${#LABELS[@]} checks passed (${LABELS[*]})"; fail=1; }
-if (( fail )); then echo "MCMMO-GUI-TEST FAIL ${LANE} (log: ${LOG})"; exit 10; fi
-echo "MCMMO-GUI-TEST PASS ${LANE}"
+if (( fail )); then echo "MCMMO-GUI-TEST FAIL ${LANE}${MCMMO:+ mcMMO ${MCMMO}} (log: ${LOG})"; exit 10; fi
+echo "MCMMO-GUI-TEST PASS ${LANE}${MCMMO:+ mcMMO ${MCMMO}}"
 [[ "${KEEP}" == true ]] || rm -rf "${RUN}"

@@ -28,7 +28,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 <!-- Video. Modrinth: the editor's video button. Hangar: ![mcMMO GUI in one minute](https://youtu.be/CU2kazK-keU). SpigotMC: [MEDIA=youtube]CU2kazK-keU[/MEDIA]. -->
 <iframe width="560" height="315" src="https://www.youtube-nocookie.com/embed/CU2kazK-keU" title="mcMMO GUI in one minute" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
 
-**Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.3.000+. (Icons and player heads from Minecraft 1.21.9.)
+**Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.2.040+. (Icons and player heads from Minecraft 1.21.9.)
 
 **Installation:** put the jar into `plugins/` and restart.
 

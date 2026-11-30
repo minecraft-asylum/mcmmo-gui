@@ -14,7 +14,8 @@ data class SkillEntry(
     val icon: String,
     val level: Int,
     val xp: Int,
-    val xpToNext: Int,
+    // Null when mcMMO can't count it (McmmoSource.xpToNext): the level alone, without XP and bar
+    val xpToNext: Int?,
     // Salvage and Smelting: no XP of their own, no leaderboard
     val child: Boolean = false,
     val parents: List<Pair<String, Int>> = emptyList(),

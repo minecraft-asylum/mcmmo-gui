@@ -3,6 +3,9 @@ package de.devsylum.mcmmogui.menu
 /**
  * Whether a viewer may see another player, as mcMMO 2.3.002's `/inspect <name>` (InspectCommand) decides it, refusals
  * included: one decision for the whole view. Pure; McmmoSource gathers the [Facts].
+ *
+ * On mcMMO 2.2 too: its own /inspect shows offline and vanished players without `mcmmo.commands.inspect.far`, which
+ * the menu keeps asking for.
  */
 object Peek {
 

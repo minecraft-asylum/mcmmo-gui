@@ -1,6 +1,7 @@
 name: Live-server tests
 
-# Pushes and PRs run the oldest and newest supported Paper and Spigot; the nightly run only the newest Paper.
+# Pushes and PRs run the oldest and newest supported Paper and Spigot, and the oldest and newest Paper with mcMMO 2.2
+# (the oldest supported, 2.2.040, with the cumulative XP curve on); the nightly run only the newest Paper.
 
 on:
   schedule:
@@ -33,7 +34,7 @@ jobs:
     if: github.repository_owner == 'minecraft-asylum'
     runs-on: ubuntu-24.04
     outputs:
-      lanes: ${{ steps.select.outputs.lanes }}
+      runs: ${{ steps.select.outputs.runs }}
     steps:
       - id: select
         env:
@@ -46,14 +47,21 @@ jobs:
               else lanes="[\"${LANE}\"]"; fi ;;
             *) lanes='["paper-min","paper-max","spigot-min","spigot-max"]' ;;
           esac
-          echo "lanes=${lanes}" >> "${GITHUB_OUTPUT}"
+          older='[]'
+          if [[ "${{ github.event_name }}" == push || "${{ github.event_name }}" == pull_request ]]; then
+            older='[{"lane":"paper-min","mcmmo":"2.2.040","args":"--mcmmo 2.2.040 --cumulative-curve"},
+              {"lane":"paper-max","mcmmo":"2.2.054","args":"--mcmmo 2.2.054"}]'
+          fi
+          runs="$(jq -c --argjson older "${older}" 'map({lane: ., mcmmo: "", args: ""}) + $older' <<<"${lanes}")"
+          echo "runs=${runs}" >> "${GITHUB_OUTPUT}"
 
   live-server:
+    name: live-server (${{ matrix.lane }}${{ matrix.mcmmo && format(', mcMMO {0}', matrix.mcmmo) || '' }})
     needs: select-lanes
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(needs.select-lanes.outputs.lanes) }}
+        include: ${{ fromJSON(needs.select-lanes.outputs.runs) }}
     runs-on: ubuntu-24.04
     # A cold Spigot BuildTools compile takes most of it
     timeout-minutes: 45
@@ -78,14 +86,14 @@ jobs:
           path: |
             build/ittest-cache
             ~/.m2/repository
-          key: ittest-${{ matrix.lane }}-${{ hashFiles('gradle.properties', 'scripts/ittest/artifacts.json') }}
+          key: ittest-${{ matrix.lane }}${{ matrix.mcmmo && format('-mcmmo-{0}', matrix.mcmmo) || '' }}-${{ hashFiles('gradle.properties', 'scripts/ittest/artifacts.json') }}
           restore-keys: ittest-${{ matrix.lane }}-
 
-      - name: Run ${{ matrix.lane }}
+      - name: Run ${{ matrix.lane }}${{ matrix.mcmmo && format(' with mcMMO {0}', matrix.mcmmo) || '' }}
         env:
           MINECRAFT: ${{ inputs.minecraft_version }}
         run: |
-          args=(--lane "${{ matrix.lane }}" --keep)
+          args=(--lane "${{ matrix.lane }}" ${{ matrix.args }} --keep)
           [[ -n "${MINECRAFT}" ]] && args+=(--minecraft "${MINECRAFT}")
           scripts/ittest/run "${args[@]}"
 
@@ -93,6 +101,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ittest-${{ matrix.lane }}
+          name: ittest-${{ matrix.lane }}${{ matrix.mcmmo && format('-mcmmo-{0}', matrix.mcmmo) || '' }}
           path: build/ittest/*/server.log
           if-no-files-found: warn

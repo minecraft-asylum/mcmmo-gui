@@ -14,6 +14,7 @@ import com.gmail.nossr50.util.commands.CommandUtils
 import com.gmail.nossr50.util.player.UserManager
 import com.gmail.nossr50.util.skills.RankUtils
 import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.McmmoVersion
 import de.devsylum.mcmmogui.text.Guide
 import de.devsylum.mcmmogui.text.Legacy
 import de.devsylum.mcmmogui.text.Sprites
@@ -29,7 +30,10 @@ import java.util.logging.Logger
  * The only class that talks to mcMMO. Main thread, except [readRanks], [readPage] and [readProfile], which ask the
  * database and must run off it.
  */
-class McmmoSource(private val logger: Logger) {
+class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
+
+    /** mcMMO before 2.3.000, which [name] and [xpToNext] work around. */
+    private val before23 = !McmmoVersion.atLeast(mcmmoVersion, "2.3.000")
 
     private val tools: SkillTools get() = mcMMO.p.skillTools
 
@@ -54,13 +58,15 @@ class McmmoSource(private val logger: Logger) {
      * [player] and [mmo] are null for a player read from the database: then every skill and ability counts as theirs,
      * as /inspect lists an offline player's, and there are no stats or cooldown.
      */
-    class Subject(val name: String, val profile: PlayerProfile, val player: Player?, val mmo: McMMOPlayer?)
+    class Subject(val name: String, val profile: PlayerProfile, val player: Player?, val mmo: McMMOPlayer?) {
+        /** mcMMO couldn't count this player's XP to the next level ([xpToNext]); not asked again for them. */
+        internal var xpUnknown = false
+    }
 
     fun own(player: Player, mmo: McMMOPlayer) = Subject(player.name, mmo.profile, player, mmo)
 
     fun overview(subject: Subject, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): Overview {
-        val skills = PrimarySkillType.entries
-            .filter(::hasCommand)
+        val skills = skills()
             .map { entry(subject, it, ranks) }
             .sortedWith(compareBy(COLLATOR) { it.name })
         // As InspectCommand sums it: online only the skills the player may use, offline all
@@ -84,7 +90,7 @@ class McmmoSource(private val logger: Logger) {
             icon = icons.of(skill),
             level = level,
             xp = if (child) 0 else profile.getSkillXpLevel(skill),
-            xpToNext = if (child || (cap in 1..level)) 0 else profile.getXpToLevel(skill),
+            xpToNext = if (child || (cap in 1..level)) 0 else xpToNext(subject, skill),
             child = child,
             parents = if (child) tools.getChildSkillParents(skill).map { name(it) to profile.getSkillLevel(it) } else emptyList(),
             xpGain = text(if (child) "Commands.XPGain.Child" else "Commands.XPGain." + capitalized(skill)),
@@ -93,11 +99,38 @@ class McmmoSource(private val logger: Logger) {
         )
     }
 
-    fun name(skill: PrimarySkillType): String = Legacy.strip(tools.getLocalizedSkillName(skill))
+    /** mcMMO's getXpToLevel; null when mcMMO 2.2 can't count it. */
+    private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int? {
+        if (!before23) return subject.profile.getXpToLevel(skill)
+        // Workaround for mcMMO 2.2 with Experience_Formula.Cumulative_Curve on: its getXpToLevel asks the online player
+        // for the power level, and for anyone who isn't online it logs a warning and throws a NullPointerException
+        // (2.3 counts the profile's levels instead). The screen then goes without the XP line, and mcMMO isn't asked
+        // again for that player on this screen, so it warns once, not once per skill.
+        if (subject.xpUnknown) return null
+        return try {
+            subject.profile.getXpToLevel(skill)
+        } catch (_: NullPointerException) {
+            subject.xpUnknown = true
+            null
+        }
+    }
 
-    /** As /mctop reads a skill: English, the locale's name, or the enum name. */
+    fun name(skill: PrimarySkillType): String = Legacy.strip(
+        // Workaround for mcMMO 2.2, whose getLocalizedSkillName reads the chat headers' name, in capitals (MINING):
+        // the key 2.3's reads
+        if (before23) LocaleLoader.getString("Overhaul.Name." + capitalized(skill)) else tools.getLocalizedSkillName(skill),
+    )
+
+    /**
+     * As /mctop reads a skill: English, the locale's name, or the enum name; only the skills this mcMMO runs. On mcMMO
+     * 2.2, matchSkill warns in the console for a name that is no skill, as in `/skills <player>`.
+     */
     fun match(name: String): PrimarySkillType? =
-        PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name)
+        (PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name))
+            ?.takeIf(::hasCommand)
+
+    /** The skills this mcMMO runs here, in enum order. */
+    fun skills(): List<PrimarySkillType> = PrimarySkillType.entries.filter(::hasCommand)
 
     fun page(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): SkillPage =
         SkillPage(
@@ -185,6 +218,7 @@ class McmmoSource(private val logger: Logger) {
     @Volatile
     private var statsBroken = false
 
+    /** LinkageTest checks these members in every mcMMO release it links against: update it with them. */
     private object Reflection {
         private val type = SkillCommand::class.java
         val mmoPlayer = type.getDeclaredField("mmoPlayer").apply { isAccessible = true }
@@ -306,12 +340,18 @@ class McmmoSource(private val logger: Logger) {
 
     fun ownValue(mmo: McMMOPlayer, skill: PrimarySkillType?): Int = if (skill == null) mmo.powerLevel else mmo.getSkillLevel(skill)
 
+    /**
+     * Whether mcMMO runs [skill] here: it gives the command of each skill it runs a SkillCommand, and skips the others,
+     * whose command is still in its plugin.yml, and Bukkit then answers the plugin itself as the executor. So Maces on
+     * Paper 26.x with mcMMO 2.2.040–2.2.049, which read 26.x as Minecraft 0.0.0, and Spears there from 2.2.049.
+     */
     private fun hasCommand(skill: PrimarySkillType): Boolean {
-        // mcMMO 2.3 runs a Spears command on 1.21.6–1.21.10 too, where no spear exists to level it with
+        // Some releases (2.2.046–2.2.048) run a Spears command below 1.21.11 too, where no spear exists to level it with
         if (skill.name == "SPEARS" && org.bukkit.Material.getMaterial("IRON_SPEAR") == null) return false
-        return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor != null
+        return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor is SkillCommand
     }
 
+    /** McmmoReleasesTest checks every key the menu reads in each mcMMO release: add a new key there too. */
     private fun text(key: String, vararg args: Any): String = Legacy.strip(LocaleLoader.getString(key, *args)).trim()
 
     /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys. */
