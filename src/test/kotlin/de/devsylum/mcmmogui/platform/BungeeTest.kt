@@ -85,17 +85,25 @@ class BungeeTest {
 
     @Test
     fun `a dialog - buttons with their custom clicks, a notice without buttons`() {
+        // The own overview: Done is its last tile, no exit action - Escape closes without the server hearing
         val screen = Screens.overview(Overview(300, null, skills), words, bedrock = false, clicks)
         val dialog = assertIs<MultiActionDialog>(Bungee.dialog(screen))
         assertEquals(screen.columns, dialog.columns())
         assertEquals(screen.buttons.size, dialog.actions().size)
         assertEquals(screen.buttons.map { it.key.asString() }, dialog.actions().map { (it.action() as CustomClickAction).id() })
-        assertEquals(screen.exit!!.key.asString(), (dialog.exitAction().action() as CustomClickAction).id())
+        assertEquals(de.devsylum.mcmmogui.menu.Nav.Close, screen.buttons.last().nav)
+        assertNull(screen.exit)
+        assertNull(dialog.exitAction())
         assertEquals(DialogBase.AfterAction.NONE, dialog.base.afterAction())
         assertEquals(screen.body.map { it.width }, dialog.base.body().map { (it as PlainMessageBody).width() })
 
-        val notice = assertIs<NoticeDialog>(Bungee.dialog(Screen(Component.text("t"), emptyList(), emptyList(), 1, screen.exit)))
-        assertEquals(screen.exit.key.asString(), (notice.action().action() as CustomClickAction).id())
+        // A screen with an exit gets it as the exit action, beside its buttons or alone as a notice
+        val done = screen.buttons.last()
+        val withExit = assertIs<MultiActionDialog>(Bungee.dialog(screen.copy(buttons = screen.buttons.dropLast(1), exit = done)))
+        assertEquals(screen.buttons.size - 1, withExit.actions().size)
+        assertEquals(done.key.asString(), (withExit.exitAction().action() as CustomClickAction).id())
+        val notice = assertIs<NoticeDialog>(Bungee.dialog(Screen(Component.text("t"), emptyList(), emptyList(), 1, done)))
+        assertEquals(done.key.asString(), (notice.action().action() as CustomClickAction).id())
     }
 
     @Test

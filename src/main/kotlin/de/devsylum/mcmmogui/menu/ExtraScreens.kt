@@ -243,10 +243,6 @@ object Extras {
         if (boost.event == null) text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
         else text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
 
-    /** "Settings »" under the power level; Bedrock gets a button instead. */
-    fun settingsLink(clicks: Clicks, back: Nav = Nav.Overview): Component =
-        linkTo(text(PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), Nav.Preferences(back), clicks, null)
-
 
     /** Under Abilities, while abilities are off: mcMMO itself says nothing when a tool doesn't ready. */
     fun abilitiesOffLine(bedrock: Boolean, clicks: Clicks, back: Nav): Component {

@@ -547,38 +547,37 @@ class ExtrasTest {
     private val skills = names.mapIndexed { i, name -> SkillEntry("SKILL$i", name, "iron_pickaxe", 100, 10, 100) }
 
     @Test
-    fun `the overview - the settings link on the power line, the gold event line under it, no link but a hover`() {
+    fun `the overview - the power level alone on its line, the gold event line under it, no link but a hover`() {
         val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5).copy(since = 5 * 60_000L)
         val screen = Screens.overview(Overview(3510, 36, skills, boosts = b, settings = true), words, bedrock = false, clicks)
         val text = plain(screen.body.single().text).split("\n")
-        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36 · Einstellungen »", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
+        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
         val lines = screen.body.single().text.children()
-        assertEquals(listOf<Nav>(Nav.Preferences(Nav.Overview)), lines.mapNotNull(::linkTarget))
+        assertTrue(lines.mapNotNull(::linkTarget).isEmpty())
         val event = lines.last()
         assertNull(event.clickEvent())
         assertFalse(TextDecoration.UNDERLINED in decorations(event))
         assertTrue(plain(event.hoverEvent()!!.value() as Component).contains("Läuft seit 5 Min."))
         assertTrue(Screens.HIGHLIGHT in colours(event))
-        assertEquals(skills.size + 1, screen.buttons.size)
+        // Skills, the leaderboard, then Settings and Done as the last row of tiles
+        assertEquals(skills.size + 3, screen.buttons.size)
+        assertEquals(listOf(Nav.Preferences(Nav.Overview), Nav.Close), screen.buttons.takeLast(2).map { it.nav })
+        assertEquals(Extras.PREFERENCES + Screens.MORE, plain(screen.buttons[screen.buttons.size - 2].label))
+        assertTrue(screen.buttons.all { it.width == Screens.OVERVIEW_BUTTON_WIDTH })
+        assertNull(screen.exit)
     }
 
     @Test
-    fun `the overview - the settings link on its own line where the power line can't hold it`() {
-        // A server's own, longer words for the link
-        val override = kotlin.io.path.createTempFile(suffix = ".properties").toFile()
-        override.writeText("menu.title.preferences=Deine persönlichen Einstellungen für alle mcMMO-Schalter\n")
-        Texts.current = Texts.load(java.util.Locale.GERMANY, override)
-        override.delete()
-        val long = Overview(1_234_567, 1_234, skills, settings = true)
-        assertFalse(Extras.fitsOneLine(Screens.powerLevel(long.power) + Screens.SEPARATOR + Screens.place(1_234) + Screens.SEPARATOR + Extras.PREFERENCES + Screens.MORE))
-        val text = plain(Screens.overview(long, words, bedrock = false, clicks).body.single().text).split("\n")
-        assertEquals(listOf("Gesamtlevel 1.234.567 · Platz 1.234", "Deine persönlichen Einstellungen für alle mcMMO-Schalter »"), text)
-        // Fits in every bundled language with a four-digit power level and a three-digit place
+    fun `the overview - Settings fits its 100 px tile in every bundled language, and Done is the only way out without a setting`() {
         for (name in Texts.BUNDLED) {
             Texts.current = Texts.load(Texts.parse(name))
-            val line = Screens.powerLevel(5_100) + Screens.SEPARATOR + Screens.place(333) + Screens.SEPARATOR + Extras.PREFERENCES + Screens.MORE
-            assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
+            val label = Extras.PREFERENCES + Screens.MORE
+            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH), "$name: $label, ${LabelWidth.of(label)} px")
         }
+        val none = Screens.overview(Overview(1_234_567, 1_234, skills, settings = false), words, bedrock = false, clicks)
+        assertTrue(none.buttons.none { it.nav is Nav.Preferences })
+        assertEquals(Nav.Close, none.buttons.last().nav)
+        assertNull(none.exit)
     }
 
     @Test
@@ -599,15 +598,19 @@ class ExtrasTest {
     }
 
     @Test
-    fun `the overview on Bedrock - the event as plain text, Settings the last button, no links`() {
+    fun `the overview on Bedrock - the event as plain text, the same Settings and Done tiles as Java, no links`() {
         val b = boosts(event = names.associateWith { 2.0 })
         val screen = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = true, clicks)
-        assertEquals(Nav.Preferences(Nav.Overview), screen.buttons.last().nav)
-        assertEquals(skills.size + 2, screen.buttons.size)
+        val java = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = false, clicks)
+        assertEquals(listOf(Nav.Preferences(Nav.Overview), Nav.Close), screen.buttons.takeLast(2).map { it.nav })
+        assertEquals(java.buttons.takeLast(2).map { plain(it.label) }, screen.buttons.takeLast(2).map { plain(it.label) })
+        assertEquals(skills.size + 3, screen.buttons.size)
+        assertNull(screen.exit)
         assertNull(linkTarget(screen.body.single().text))
         assertEquals("Gesamtlevel 100\n★ XP-Event: ×2 auf jeden Skill", plain(screen.body.single().text))
         val none = Screens.overview(Overview(100, null, skills, boosts = boosts()), words, bedrock = true, clicks)
         assertTrue(none.buttons.none { it.nav is Nav.Preferences })
+        assertEquals(Nav.Close, none.buttons.last().nav)
     }
 
     private val mining = SkillEntry("MINING", "Bergbau", "iron_pickaxe", 650, 4210, 14020)

@@ -67,17 +67,50 @@ class ScreensTest {
     }
     private val overview = Overview(12345, 7, skills)
 
+    /** Each piece of text in [c] with the colour it shows in: its own, else its parent's, else the body's white. */
+    private fun shown(c: Component, inherited: TextColor = NamedTextColor.WHITE): List<Pair<String, TextColor>> = buildList {
+        val colour = c.color() ?: inherited
+        if (c is TextComponent && c.content().isNotEmpty()) add(c.content() to colour)
+        c.children().forEach { addAll(shown(it, colour)) }
+    }
+
     @Test
-    fun `overview - every skill and the leaderboard, four 110 px buttons a row, five rows`() {
+    fun `overview - every skill and the leaderboard, four 100 px tiles a row, Done as a last row of its own`() {
         val screen = Screens.overview(overview, words, bedrock = false, clicks)
         assertEquals(4, screen.columns)
-        assertEquals(20, screen.buttons.size)
-        assertTrue(screen.buttons.all { it.width == 110 })
-        assertEquals(Nav.Top(null, Nav.Overview), screen.buttons.last().nav)
+        assertEquals(21, screen.buttons.size)
+        assertTrue(screen.buttons.all { it.width == 100 })
+        val rows = screen.buttons.chunked(screen.columns)
+        assertEquals(6, rows.size)
+        assertEquals(Nav.Top(null, Nav.Overview), rows[4].last().nav)
+        assertEquals(listOf<Nav>(Nav.Close), rows.last().map { it.nav })
+        assertEquals("{gui.done}", plain(rows.last().single().label))
         assertEquals("Skills", plain(screen.title))
         assertEquals("Gesamtlevel 12.345 · Platz 7", plain(screen.body.single().text))
-        assertEquals("{gui.done}", plain(screen.exit!!.label))
-        assertEquals(Nav.Close, screen.exit.nav)
+        // No footer: Escape closes without the server hearing
+        assertNull(screen.exit)
+    }
+
+    @Test
+    fun `overview - the place after the power level is white, only the separator soft`() {
+        val screen = Screens.overview(overview, words, bedrock = false, clicks)
+        assertEquals(
+            listOf("Gesamtlevel 12.345" to NamedTextColor.WHITE, " · " to Screens.SOFT, "Platz 7" to NamedTextColor.WHITE),
+            shown(screen.body.single().text),
+        )
+    }
+
+    @Test
+    fun `overview - Settings and Done share the last row when there is a setting to show, on Java and on Bedrock`() {
+        for (bedrock in listOf(false, true)) {
+            val screen = Screens.overview(overview.copy(settings = true), words, bedrock, clicks)
+            assertEquals(22, screen.buttons.size)
+            assertTrue(screen.buttons.all { it.width == 100 })
+            val last = screen.buttons.chunked(screen.columns).last()
+            assertEquals(listOf(Nav.Preferences(Nav.Overview), Nav.Close), last.map { it.nav })
+            assertEquals(listOf(Extras.PREFERENCES + Screens.MORE, "{gui.done}"), last.map { plain(it.label) })
+            assertNull(screen.exit)
+        }
     }
 
     @Test
@@ -103,7 +136,7 @@ class ScreensTest {
         val screen = Screens.overview(overview, words, bedrock = false, clicks, icons = false)
         assertFalse(screen.buttons.any { hasObject(it.label) })
         assertEquals("Bergbau 996", plain(screen.buttons[names.indexOf("Bergbau")].label))
-        assertEquals("Bestenliste »", plain(screen.buttons.last().label))
+        assertEquals("Bestenliste »", plain(screen.buttons.single { it.nav == Nav.Top(null, Nav.Overview) }.label))
         val page = Screens.skill(SkillPage(skills[4], abilities, "Fähigkeiten", "Statistiken", emptyList(), null, 6), words, bedrock = false, clicks, icons = false)
         assertFalse(hasObject(page.title))
         assertFalse(page.buttons.any { hasObject(it.label) })
@@ -552,16 +585,20 @@ class ScreensTest {
         val screen = Screens.overview(notchOverview, words, bedrock = false, clicks, of = notch)
         assertEquals("Skills · Notch", plain(screen.title))
         assertEquals(own.body.map { plain(it.text) }, screen.body.map { plain(it.text) })
-        assertEquals(own.buttons.map { plain(it.label) } + "« {gui.back}", screen.buttons.map { plain(it.label) })
-        assertEquals(own.buttons.map { plain(it.tooltip ?: Component.empty()) }, screen.buttons.dropLast(1).map { plain(it.tooltip ?: Component.empty()) })
+        // The own overview's skills and leaderboard; its Done tile becomes « Back
+        val grid = own.buttons.dropLast(1)
+        assertEquals(Nav.Close, own.buttons.last().nav)
+        assertEquals(grid.map { plain(it.label) } + "« {gui.back}", screen.buttons.map { plain(it.label) })
+        assertEquals(grid.map { plain(it.tooltip ?: Component.empty()) }, screen.buttons.dropLast(1).map { plain(it.tooltip ?: Component.empty()) })
         assertEquals(skills.map { Nav.Skill(it.id, notch) }, screen.buttons.dropLast(2).map { it.nav })
         assertEquals(Nav.Top(null, notch, null, "Notch"), screen.buttons[screen.buttons.size - 2].nav)
         assertEquals(Nav.Overview, screen.buttons.last().nav)
-        assertEquals(110, screen.buttons.last().width)
+        assertTrue(screen.buttons.all { it.width == 100 })
+        assertTrue(screen.buttons.none { it.nav == Nav.Close || it.nav is Nav.Preferences })
         assertNull(screen.exit)
         // The same on Bedrock: no place on the buttons, as on the own overview
         val bedrock = Screens.overview(notchOverview, words, bedrock = true, clicks, of = notch)
-        assertEquals(Screens.overview(overview, words, bedrock = true, clicks).buttons.map { plain(it.label) } + "« {gui.back}", bedrock.buttons.map { plain(it.label) })
+        assertEquals(Screens.overview(overview, words, bedrock = true, clicks).buttons.dropLast(1).map { plain(it.label) } + "« {gui.back}", bedrock.buttons.map { plain(it.label) })
     }
 
     @Test
@@ -673,6 +710,7 @@ class ScreensTest {
         val board = Boards.of("MINING", "t", page3, viewer = "Ich", ownValue = 0, ownRank = null, page = 3, hasNext = true)
         return listOf(
             Screens.overview(overview, words, bedrock, clicks),
+            Screens.overview(overview.copy(settings = true), words, bedrock, clicks),
             Screens.overview(notchOverview, words, bedrock, clicks, of = notch),
             Screens.skill(page, words, bedrock, clicks),
             Screens.skill(page, words, bedrock, clicks, of = notch),
@@ -691,7 +729,16 @@ class ScreensTest {
                 assertTrue(exit == null || exit.nav == Nav.Close, plain(screen.title))
                 assertTrue(screen.buttons.isNotEmpty() || exit != null, plain(screen.title))
                 val backs = screen.buttons.filter { plain(it.label) == "« {gui.back}" }
-                if (exit == null) assertEquals(listOf(screen.buttons.last()), backs, plain(screen.title)) else assertTrue(backs.isEmpty())
+                val last = screen.buttons.lastOrNull()
+                when {
+                    exit != null -> assertTrue(backs.isEmpty())
+                    // Without a footer the last tile is the way out: « Back, or Done on the own overview
+                    last?.nav == Nav.Close -> {
+                        assertEquals("{gui.done}", plain(last.label), plain(screen.title))
+                        assertTrue(backs.isEmpty(), plain(screen.title))
+                    }
+                    else -> assertEquals(listOf(last), backs, plain(screen.title))
+                }
             }
         }
     }

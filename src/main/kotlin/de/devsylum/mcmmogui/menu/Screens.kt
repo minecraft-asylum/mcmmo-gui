@@ -80,6 +80,9 @@ object Screens {
     // Four 110 px buttons a row and five rows fit a 480×270 GUI: 1920×1080 at GUI scale 4
     const val COLUMNS = 4
     const val GRID_BUTTON_WIDTH = 110
+
+    /** The overview's tiles: four to a row fit every 16:9 screen at Auto GUI scale (measured in the 26.3 client). */
+    const val OVERVIEW_BUTTON_WIDTH = 100
     const val BUTTON_WIDTH = 150
     const val BODY_WIDTH = 340
 
@@ -150,25 +153,22 @@ object Screens {
     fun overview(overview: Overview, words: Words, bedrock: Boolean, clicks: Clicks, icons: Boolean = true, of: Nav.Player? = null): Screen {
         val sprites = sprites(icons, bedrock)
         val power = text(powerLevel(overview.power)).let { line ->
-            if (overview.powerRank == null) line else Component.textOfChildren(line, text(SEPARATOR + place(overview.powerRank), SOFT))
+            if (overview.powerRank == null) line else Component.textOfChildren(line, text(SEPARATOR, SOFT), text(place(overview.powerRank)))
         }
         val board = if (of == null) Nav.Top(null, Nav.Overview) else Nav.Top(null, of, null, of.name)
         var buttons = overview.skills.map { skillButton(it, words, !sprites, clicks, of) } +
-            button(iconLabel(LEADERBOARD + MORE, LEADERBOARD_ICON, GRID_BUTTON_WIDTH, !sprites), null, GRID_BUTTON_WIDTH, board, clicks)
+            button(iconLabel(LEADERBOARD + MORE, LEADERBOARD_ICON, OVERVIEW_BUTTON_WIDTH, !sprites), null, OVERVIEW_BUTTON_WIDTH, board, clicks)
         val title = text(overviewTitle(overview.player))
         // Boosts and settings are the viewer's own: none of it on another player's overview
         val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
         val settings = overview.settings && of == null
-        val link = if (settings && !bedrock) Extras.settingsLink(clicks) else null
-        // "Power Level 3,510 · Rank #36 · Settings »" where the line holds it; else the link on the next line
-        val powerText = powerLevel(overview.power) + (overview.powerRank?.let { SEPARATOR + place(it) } ?: "")
-        val together = link?.takeIf { Extras.fitsOneLine(powerText + SEPARATOR + Extras.PREFERENCES + MORE) }
-        val first = if (together != null) Component.textOfChildren(power, text(SEPARATOR, SOFT), together) else power
-        val lines = listOfNotNull(first, link.takeIf { together == null }, boost)
-        if (bedrock && settings) buttons = buttons + button(text(Extras.PREFERENCES), null, GRID_BUTTON_WIDTH, Nav.Preferences(Nav.Overview), clicks)
+        val lines = listOfNotNull(power, boost)
         val body = listOf(Body(lines(lines), BODY_WIDTH))
-        return if (of == null) Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
-        else withBack(title, body, buttons, COLUMNS, of.back, clicks)
+        if (of != null) return withBack(title, body, buttons, COLUMNS, of.back, clicks)
+        // A last row of tiles under the skills: Settings, then Done in place of the footer (Escape still closes)
+        if (settings) buttons = buttons + button(text(Extras.PREFERENCES + MORE), null, OVERVIEW_BUTTON_WIDTH, Nav.Preferences(Nav.Overview), clicks)
+        buttons = buttons + button(CLOSE, null, OVERVIEW_BUTTON_WIDTH, Nav.Close, clicks)
+        return Screen(title, body, buttons, COLUMNS, null)
     }
 
     /**
@@ -183,12 +183,12 @@ object Screens {
     internal fun skillButton(entry: SkillEntry, words: Words, noIcon: Boolean, clicks: Clicks, of: Nav.Player? = null): Button {
         val level = " " + Format.number(entry.level)
         val sprite = if (noIcon) null else sprite(entry.icon)
-        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(entry.name + level), GRID_BUTTON_WIDTH)
+        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(entry.name + level), OVERVIEW_BUTTON_WIDTH)
         val nameColor = if (entry.enabled) null else UNAVAILABLE
         val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
         val name = Component.textOfChildren(text(entry.name, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
-        return button(label, skillTooltip(entry, words, of?.name), GRID_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
+        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
     }
 
     internal fun skillTooltip(entry: SkillEntry, words: Words, player: String? = null): Component {
