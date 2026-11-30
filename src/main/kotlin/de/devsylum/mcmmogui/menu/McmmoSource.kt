@@ -32,7 +32,7 @@ import java.util.logging.Logger
  */
 class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
-    /** mcMMO before 2.3.000, whose skill names [name] works around. */
+    /** mcMMO before 2.3.000, which [name] and [xpToNext] work around. */
     private val before23 = !McmmoVersion.atLeast(mcmmoVersion, "2.3.000")
 
     private val tools: SkillTools get() = mcMMO.p.skillTools
@@ -99,13 +99,13 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
         )
     }
 
-    /**
-     * Null when mcMMO can't count it. Workaround for mcMMO 2.2 with Experience_Formula.Cumulative_Curve on: its
-     * getXpToLevel asks the online player for the power level, and for anyone who isn't online it logs a warning and
-     * throws a NullPointerException (2.3 counts the profile's levels instead). The screen then goes without the XP line,
-     * and mcMMO isn't asked again for that player, so it warns once, not once per skill.
-     */
+    /** mcMMO's getXpToLevel; null when mcMMO 2.2 can't count it. */
     private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int? {
+        if (!before23) return subject.profile.getXpToLevel(skill)
+        // Workaround for mcMMO 2.2 with Experience_Formula.Cumulative_Curve on: its getXpToLevel asks the online player
+        // for the power level, and for anyone who isn't online it logs a warning and throws a NullPointerException
+        // (2.3 counts the profile's levels instead). The screen then goes without the XP line, and mcMMO isn't asked
+        // again for that player on this screen, so it warns once, not once per skill.
         if (subject.xpUnknown) return null
         return try {
             subject.profile.getXpToLevel(skill)
