@@ -75,14 +75,11 @@ class MenuCommandTest {
     }
 
     @Test
-    fun `treasures and settings are keywords, English and before any name, Back where the menu would go`() {
-        assertEquals(
-            de.devsylum.mcmmogui.menu.Nav.Treasures(de.devsylum.mcmmogui.menu.TreasureKind.FISHING, de.devsylum.mcmmogui.menu.Nav.Skill("FISHING")),
-            MenuCommand.keyword("Treasures"),
-        )
+    fun `settings is the one keyword, English and before any name, Back where the menu would go`() {
         assertEquals(de.devsylum.mcmmogui.menu.Nav.Preferences(de.devsylum.mcmmogui.menu.Nav.Overview), MenuCommand.keyword("settings"))
+        assertEquals(null, MenuCommand.keyword("treasures"))
         assertEquals(null, MenuCommand.keyword("einstellungen"))
         assertEquals(null, MenuCommand.keyword("boosts"))
-        assertEquals(listOf("treasures", "settings"), MenuCommand.KEYWORDS)
+        assertEquals(listOf("settings"), MenuCommand.KEYWORDS)
     }
 }

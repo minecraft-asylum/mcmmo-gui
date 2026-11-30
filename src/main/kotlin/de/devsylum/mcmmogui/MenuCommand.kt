@@ -3,7 +3,6 @@ package de.devsylum.mcmmogui
 import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
-import de.devsylum.mcmmogui.menu.TreasureKind
 import de.devsylum.mcmmogui.menu.Nav
 import de.devsylum.mcmmogui.menu.SkillMenu
 import de.devsylum.mcmmogui.platform.Platform
@@ -89,16 +88,14 @@ class MenuCommand(
         const val NAME = "skills"
         const val PERMISSION = "mcmmo-gui.command"
         private const val TOP = "top"
-        const val TREASURES = "treasures"
         const val SETTINGS = "settings"
-        val KEYWORDS = listOf(TREASURES, SETTINGS)
+        val KEYWORDS = listOf(SETTINGS)
 
         /**
-         * English, as `top`; a player named Treasures or Settings is then reached with /inspect. « Back goes
-         * where it would from the menu: the Fishing page, the overview.
+         * English, as `top`; a player named Settings is then reached with /inspect. « Back goes where it would
+         * from the menu: the overview.
          */
         fun keyword(word: String): Nav? = when (word.lowercase(Locale.ROOT)) {
-            TREASURES -> Nav.Treasures(TreasureKind.FISHING, Nav.Skill(TreasureKind.FISHING.skillId))
             SETTINGS -> Nav.Preferences(Nav.Overview)
             else -> null
         }

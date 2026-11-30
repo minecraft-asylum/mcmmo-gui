@@ -34,7 +34,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills [skill]` – opens a skill's details page
 - `/skills top [skill]` – opens a leaderboard
 - `/skills settings` – your mcMMO switches: super abilities, skill messages, level-up sound, XP bars. mcMMO forgets them at logout; mcMMO GUI keeps them, also when changed with mcMMO's own commands, and puts them back quietly when you join. They are stored in the player's data on each server, so with several servers behind a proxy each server remembers its own.
-- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission). `top`, `treasures` and `settings` come first, so a player with one of those names is reached with `/inspect <name>`.
+- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
 **Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).
