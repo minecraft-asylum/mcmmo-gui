@@ -19,6 +19,7 @@ import org.bukkit.plugin.Plugin
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Logger
 
 /**
  * Opens the screens and answers their clicks. Whatever comes from mcMMO's database is read off the main thread and
@@ -143,6 +144,7 @@ class SkillMenu(
         if (profiles.size > PRUNE_AT) profiles.values.removeIf { !it.fresh(now) }
         profiles[key(name)]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
         async(
+            what = "profile of $name",
             read = { source.readProfile(name).also { profiles[key(name)] = Cached(System.currentTimeMillis(), it) } },
             then = then,
         )
@@ -208,13 +210,11 @@ class SkillMenu(
         }
         if (missing.isEmpty()) return then(known)
         async(
+            what = "places",
             read = {
                 missing.associate { name ->
-                    key(name) to try {
+                    key(name) to attempt(plugin.logger, "places of $name") {
                         source.readRanks(name).also { places[key(name)] = Cached(System.currentTimeMillis(), it) }
-                    } catch (e: Exception) {
-                        plugin.logger.warning("mcMMO's database did not answer (places of $name): $e")
-                        null
                     }
                 }
             },
@@ -229,19 +229,16 @@ class SkillMenu(
         if (boards.size > PRUNE_AT) boards.values.removeIf { !it.fresh(now) }
         boards[key]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
         async(
+            what = "leaderboard $key",
             read = { source.readPage(skill, page, Boards.SIZE).also { boards[key] = Cached(System.currentTimeMillis(), it) } },
             then = then,
         )
     }
 
-    private fun <T> async(read: () -> T, then: (T?) -> Unit) {
+    /** [then] always runs, on the main thread: a read that throws would leave the player on a click that went nowhere. */
+    private fun <T> async(what: String, read: () -> T, then: (T?) -> Unit) {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable {
-            val value = try {
-                read()
-            } catch (e: Exception) {
-                plugin.logger.warning("mcMMO's database did not answer: $e")
-                null
-            }
+            val value = attempt(plugin.logger, what, read)
             Bukkit.getScheduler().runTask(plugin, Runnable { then(value) })
         })
     }
@@ -271,5 +268,16 @@ class SkillMenu(
         private fun key(name: String) = name.lowercase(Locale.ROOT)
 
         fun isBedrock(player: Player): Boolean = Bedrock.isBedrock(player.uniqueId)
+
+        /** Null, and logged, when mcMMO's database didn't answer or this mcMMO's API differs from the one compiled against. */
+        internal fun <T> attempt(logger: Logger, what: String, read: () -> T): T? = try {
+            read()
+        } catch (e: Exception) {
+            logger.warning("mcMMO's database did not answer ($what): $e")
+            null
+        } catch (e: LinkageError) {
+            logger.warning("Could not read mcMMO's database ($what), this mcMMO's API differs: $e")
+            null
+        }
     }
 }
