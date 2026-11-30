@@ -33,18 +33,22 @@ object Format {
     /** "×1.5", "×2": an XP rate, up to two decimals, in the plugin's locale (mcMMO's own broadcast writes "1.5x"). */
     fun rate(x: Double): String = "×" + decimals(x, 2)
 
-    /** "1 h 20 min", "5 min", "2 d 3 h": how long something has been running, to the minute. */
+    /** "1 h 20 min", "5 min", "2 d 3 h": how long something has been running, to the minute, in the locale's units. */
     fun duration(millis: Long): String {
         val minutes = maxOf(0L, millis / 60_000)
-        val days = minutes / (24 * 60)
-        val hours = minutes / 60 % 24
-        val mins = minutes % 60
+        val days = (minutes / (24 * 60)).toInt()
+        val hours = (minutes / 60 % 24).toInt()
+        val mins = (minutes % 60).toInt()
+        val texts = Texts.current
         return when {
-            days > 0 -> if (hours > 0) "$days d $hours h" else "$days d"
-            hours > 0 -> if (mins > 0) "$hours h $mins min" else "$hours h"
-            else -> "$mins min"
+            days > 0 -> if (hours > 0) texts.get("menu.duration.days-hours", number(days), number(hours)) else texts.get("menu.duration.days", number(days))
+            hours > 0 -> if (mins > 0) texts.get("menu.duration.hours-minutes", number(hours), number(mins)) else texts.get("menu.duration.hours", number(hours))
+            else -> texts.get("menu.duration.minutes", number(mins))
         }
     }
+
+    /** "50 %": a whole percentage, as [chance] writes one. */
+    fun wholePercent(n: Int): String = number(n) + " %"
 
     private fun decimals(x: Double, places: Int): String {
         val format = java.text.NumberFormat.getNumberInstance(locale)

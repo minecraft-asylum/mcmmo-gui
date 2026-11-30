@@ -3,6 +3,7 @@ package de.devsylum.mcmmogui
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nodes
@@ -27,8 +28,10 @@ class CommandRedirect(
     private val plugin: Plugin,
     private val menu: SkillMenu,
     private val source: McmmoSource,
-    private val from23: Boolean,
+    private val extras: McmmoExtras,
 ) : Listener {
+
+    private val from23 = extras.from23
 
     private val skills = object : Redirect.Skills {
         // Only the skills the menu shows (McmmoSource.skills): a command mcMMO declares but doesn't run stays its own
@@ -66,7 +69,13 @@ class CommandRedirect(
         return command.name.lowercase(Locale.ENGLISH)
     }
 
-    /** `/xprate` opens Boosts only for players who may see the rates (`/xprate show`). */
-    private fun mayRun(player: Player, name: String): Boolean =
-        source.mayRun(player, name) && (name != Redirect.XPRATE || player.hasPermission(Nodes.XPRATE_SHOW))
+    /**
+     * `/xprate` opens Boosts only for players who may see the rates (`/xprate show`); `/mmoxpbar` opens Your settings
+     * only where its XP-bar switch is shown (Experience_Bars on, the bars' state readable), else mcMMO answers it.
+     */
+    private fun mayRun(player: Player, name: String): Boolean = source.mayRun(player, name) && when (name) {
+        Redirect.XPRATE -> player.hasPermission(Nodes.XPRATE_SHOW)
+        Redirect.MMOXPBAR -> source.profile(player)?.let { extras.switches(player, it).xpBars != null } == true
+        else -> true
+    }
 }

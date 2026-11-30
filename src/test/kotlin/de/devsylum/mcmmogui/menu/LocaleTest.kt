@@ -149,8 +149,9 @@ class LocaleTest {
                     assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
                 }
             }
-            val note = Texts.current.get("menu.preferences.note")
-            assertTrue(Extras.fitsOneLine(note), "$name: $note, ${LabelWidth.of(note)} px")
+            for (line in listOf(Texts.current.get("menu.preferences.note"), Extras.refused())) {
+                assertTrue(Extras.fitsOneLine(line), "$name: $line, ${LabelWidth.of(line)} px")
+            }
         }
     }
 

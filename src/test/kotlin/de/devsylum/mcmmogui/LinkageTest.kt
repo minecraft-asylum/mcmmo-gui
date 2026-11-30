@@ -1,5 +1,6 @@
 package de.devsylum.mcmmogui
 
+import de.devsylum.mcmmogui.menu.McmmoExtras
 import java.io.DataInputStream
 import java.io.File
 import java.lang.reflect.Constructor
@@ -322,21 +323,19 @@ class LinkageTest {
         assertEquals(emptyList(), missing("spigot", "spigotMax", listOf("org/bukkit/", "net/md_5/")))
 
     /**
-     * McmmoExtras.Reflection: private fields mcMMO has no getter for. Written out by hand, so a field it starts
-     * reading belongs here too. Both are only read; a release without them hides the XP-bar switch, or falls back to
-     * the rate captured at startup.
+     * McmmoExtras.Reflection: private fields mcMMO has no getter for, looked up the way the plugin looks them up. Both
+     * are only read; a release without them hides the XP-bar switch, or falls back to the rate captured at startup.
      */
     @Test
     fun `the private fields McmmoExtras reads are in every release linked against`() {
+        val types = mapOf(McmmoExtras.DISABLED_BARS to java.util.HashSet::class.java, McmmoExtras.ORIGINAL_XP_RATE to Double::class.javaPrimitiveType)
+        assertEquals(McmmoExtras.FIELDS.toSet(), types.keys)
         for ((version, path) in mcmmo() + gate()) {
             val loader = loader(path)
-            fun field(owner: String, name: String) = try {
-                Class.forName(owner, false, loader).getDeclaredField(name).type
-            } catch (e: ReflectiveOperationException) {
-                throw AssertionError("mcMMO $version: $owner has no $name", e)
+            for (member in McmmoExtras.FIELDS) {
+                val field = McmmoExtras.field(member, loader) ?: throw AssertionError("mcMMO $version: no $member")
+                assertEquals(types[member], field.type, "mcMMO $version: $member")
             }
-            assertEquals(java.util.HashSet::class.java, field("com.gmail.nossr50.util.experience.ExperienceBarManager", "disabledBars"), version)
-            assertEquals(Double::class.javaPrimitiveType, field("com.gmail.nossr50.commands.XprateCommand", "ORIGINAL_XP_RATE"), version)
         }
     }
 
@@ -352,18 +351,35 @@ class LinkageTest {
     fun `each version-gated member is there from mcMMO 2_3_000 and missing on 2_2`() {
         val gate = gate()
         assertEquals(setOf("2.3.000"), gate.keys)
-        val members = de.devsylum.mcmmogui.menu.McmmoExtras.GATED_MEMBERS.map { member ->
-            val (owner, rest) = member.split('.', limit = 2)
-            val name = rest.substringBefore('(')
-            Ref(owner, name, rest.substring(name.length), 'M')
-        }
-        assertEquals(3, members.size)
-        val releases = mcmmo() + gate
-        for ((version, path) in releases) {
+        assertEquals(4, McmmoExtras.GATED_MEMBERS.size)
+        for ((version, path) in mcmmo() + gate) {
             val loader = loader(path)
-            for (ref in members) {
-                assertEquals(version >= "2.3.000", resolves(loader, ref), "mcMMO $version: $ref")
+            for (member in McmmoExtras.GATED_MEMBERS) {
+                assertEquals(version >= "2.3.000", resolves(loader, Ref(member.owner, member.name, member.descriptor, 'M')), "mcMMO $version: $member")
+                // The plugin's own lookup, from the same entry: a typo in either would show here
+                assertEquals(version >= "2.3.000", McmmoExtras.lookup(member, loader) != null, "mcMMO $version: handle for $member")
             }
         }
+    }
+
+    /**
+     * PerksUtils.getXpPerkMultiplier is on mcMMO's master after 2.3.002, in no release linked against: the plugin asks
+     * for it whatever the version and falls back to handleXpPerks. Once a release has it, add it to build.gradle.kts and
+     * expect it there.
+     */
+    @Test
+    fun `the XP perk getter is missing from every release linked against, and found where it is declared`() {
+        for ((version, path) in mcmmo() + gate()) {
+            val loader = loader(path)
+            val member = McmmoExtras.XP_PERK
+            assertFalse(resolves(loader, Ref(member.owner, member.name, member.descriptor, 'M')), "mcMMO $version: $member")
+            assertEquals(null, McmmoExtras.lookup(member, loader), "mcMMO $version")
+        }
+        // The lookup itself works for a static method of the same shape
+        val handleXpPerks = McmmoExtras.Member(
+            "com/gmail/nossr50/util/skills/PerksUtils", "handleXpPerks",
+            "(Lorg/bukkit/entity/Player;FLcom/gmail/nossr50/datatypes/skills/PrimarySkillType;)F", static = true,
+        )
+        for ((version, path) in mcmmo()) assertTrue(McmmoExtras.lookup(handleXpPerks, loader(path)) != null, "mcMMO $version")
     }
 }

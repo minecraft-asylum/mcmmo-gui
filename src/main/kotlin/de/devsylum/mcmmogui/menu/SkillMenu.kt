@@ -36,8 +36,10 @@ class SkillMenu(
     private val gate = ClickGate<Nav>()
     // For Nav.Again
     private val last = ConcurrentHashMap<UUID, Nav>()
-    // What a switch just changed: shown once, by the next screen drawn
-    private val feedback = ConcurrentHashMap<UUID, String>()
+    // What a switch just changed, or that it was refused: shown once, by the next screen drawn
+    private val feedback = ConcurrentHashMap<UUID, Feedback>()
+
+    private data class Feedback(val text: String, val refused: Boolean = false)
     // The caches are keyed by lower-case name
     private val places = ConcurrentHashMap<String, Cached<Map<PrimarySkillType?, Int>>>()
     private val profiles = ConcurrentHashMap<String, Cached<PlayerProfile>>()
@@ -111,7 +113,9 @@ class SkillMenu(
             }
             is Nav.Preferences -> {
                 val switches = extras.switches(player, mmo)
-                show(player, target) { Extras.preferences(switches, bedrock, it, target.back, done, extras.blastMining()) }
+                // Never an empty screen: the overview hides its link then, and /skills settings goes where it would
+                if (!switches.any) return open(player, target.back)
+                show(player, target) { Extras.preferences(switches, bedrock, it, target.back, done?.text, extras.blastMining(), done?.refused == true) }
             }
             is Nav.Boosts -> show(player, target) { Extras.boosts(extras.boosts(player, mmo), bedrock, it, target.back, icons) }
             Nav.Close, Nav.Again, is Nav.Run -> close(player)
@@ -139,21 +143,27 @@ class SkillMenu(
     }
 
     /**
-     * A switch: mcMMO's own command as the player, namespaced, after the command-preprocess event other plugins
-     * listen to, then [Nav.Run.then] redrawn from mcMMO's state with what changed. Where nothing changed (mcMMO
-     * refused, or another plugin cancelled it), the menu closes, so that mcMMO's chat line can be read.
+     * A switch: mcMMO's own command as the player, after the command-preprocess event other plugins listen to, then
+     * [Nav.Run.then] redrawn from mcMMO's state with what changed. The event carries the line a player would type
+     * (`/mcability`): command blockers often cancel any `plugin:command`. Left as it was, the command runs namespaced,
+     * so that no other plugin's command of the same name answers it. Cancelled, mcMMO never ran: the screen stays and
+     * says so. Where mcMMO ran and nothing changed (it refused), the menu closes, so that its chat line can be read.
      */
     private fun run(player: Player, mmo: McMMOPlayer, run: Nav.Run) {
         val before = extras.switches(player, mmo)
-        val event = PlayerCommandPreprocessEvent(player, "/mcmmo:" + run.action.command)
+        val event = PlayerCommandPreprocessEvent(player, typed(run.action))
         Bukkit.getPluginManager().callEvent(event)
-        if (event.isCancelled) return close(player)
-        plugin.logger.info("${player.name} ran ${event.message} from the menu")
-        Bukkit.dispatchCommand(player, event.message.removePrefix("/"))
+        if (event.isCancelled) {
+            feedback[player.uniqueId] = Feedback(Extras.refused(), refused = true)
+            return open(player, run.then)
+        }
+        val line = dispatched(run.action, event.message)
+        plugin.logger.info("${player.name} ran /$line from the menu")
+        Bukkit.dispatchCommand(player, line)
         if (!player.isOnline) return
         val now = extras.switches(player, mmo)
         if (now == before) return close(player)
-        Extras.feedback(run.action, now)?.let { feedback[player.uniqueId] = it }
+        Extras.feedback(run.action, now)?.let { feedback[player.uniqueId] = Feedback(it) }
         open(player, run.then)
     }
 
@@ -325,6 +335,13 @@ class SkillMenu(
         private const val PRUNE_AT = 500
 
         private fun key(name: String) = name.lowercase(Locale.ROOT)
+
+        /** What a player would type for [action]: the line the command-preprocess event carries. */
+        internal fun typed(action: Action): String = "/" + action.command
+
+        /** The line run after the event, without its slash: mcMMO's own command where no listener changed it. */
+        internal fun dispatched(action: Action, message: String): String =
+            if (message == typed(action)) "mcmmo:" + action.command else message.removePrefix("/")
 
         fun isBedrock(player: Player): Boolean = Bedrock.isBedrock(player.uniqueId)
 

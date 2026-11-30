@@ -118,7 +118,8 @@ class ExtrasTest {
     fun `treasures - Common and every chance in white, the other rarities in mcMMO's colours`() {
         val rows = Extras.treasures(fishing, words, bedrock = false, clicks, back).body[1].text
         val common = Extras.rowLine(TreasureKind.FISHING, fishing.rows[0])
-        assertEquals(listOf(NamedTextColor.WHITE, NamedTextColor.WHITE, Screens.SOFT), colours(common))
+        // The name and the rate, then the soft connecting words around the odds, which are white again
+        assertEquals(listOf(NamedTextColor.WHITE, NamedTextColor.WHITE, Screens.SOFT, Screens.SOFT, NamedTextColor.WHITE), colours(common))
         assertEquals(NamedTextColor.GREEN, colours(Extras.rowLine(TreasureKind.FISHING, fishing.rows[1])).first())
         assertFalse(NamedTextColor.GRAY in colours(rows).filter { it != Screens.SOFT })
     }
@@ -206,7 +207,79 @@ class ExtrasTest {
         val hylian = archaeology.copy(kind = TreasureKind.HYLIAN_LUCK, name = "Hylian Glück", chance = 2.5, level = 5, unlockLevel = 10, nextLevel = null)
         val lines = body(Extras.treasures(hylian, words, bedrock = false, clicks, Nav.Overview)).split("\n")
         assertEquals("Level-Voraussetzung: 10", lines[0])
-        assertEquals("Ein Schatz in 2,5 % der Pflanzen, die du abbaust (etwa 1 von 40)", lines[1])
+        assertEquals("Ein Schatz in 2,5 % der Pflanzen, die du mit einem Schwert abbaust (etwa 1 von 40)", lines[1])
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("A treasure in 2.5 % of the plants you break with a sword (about 1 in 40)", plain(Extras.summary(hylian)!!))
+    }
+
+    /** White for every number a treasure view gives: the item's chance, the rarity's share, the odds. */
+    private fun whiteParts(c: Component): List<String> = buildList {
+        fun walk(x: Component) {
+            if (x is TextComponent && x.color() == NamedTextColor.WHITE && x.content().isNotBlank()) add(x.content().trim())
+            x.children().forEach(::walk)
+        }
+        walk(c)
+    }
+
+    @Test
+    fun `treasures - every chance in white, only the words around it soft`() {
+        val hover = objects(Extras.iconLine(TreasureKind.ARCHAEOLOGY, archaeology.rows[0]))[1].hoverEvent()!!.value() as Component
+        assertEquals(listOf("0,13 %"), whiteParts(hover.children().last()))
+        val list = Extras.treasureRow(archaeology, 0, words, clicks, Nav.Treasures(TreasureKind.ARCHAEOLOGY, Nav.Overview))!!
+        assertEquals(listOf("10 %", "0,13 %"), whiteParts(list.body.single().text))
+        val rarity = Extras.treasureRow(fishing, 0, words, clicks, Nav.Treasures(TreasureKind.FISHING, back))!!.body.single().text
+        assertEquals(listOf("3,5 %", "3", "1 von 86"), whiteParts(rarity).take(3))
+        assertEquals(listOf("7,25 %", "1 von 14"), whiteParts(Extras.summary(fishing)!!))
+        // No grey anywhere but the soft words
+        for (c in listOf(hover, list.body.single().text, rarity)) assertFalse(NamedTextColor.GRAY in colours(c).filter { it != Screens.SOFT })
+    }
+
+    /** Hylian Luck's Pots: mcMMO makes one block per potted plant, all with the same list. */
+    private val pots = TreasureRow(
+        Component.translatable("block.minecraft.flower_pot"),
+        items = listOf(item("melon_slice", chance = 10.0)),
+        others = (1..39).map { Component.translatable("block.minecraft.potted_plant_$it") },
+    )
+
+    @Test
+    fun `a row for many blocks - named by one with the count, all of them in its hover and its list`() {
+        val page = archaeology.copy(kind = TreasureKind.HYLIAN_LUCK, chance = 5.0, rows = listOf(pots))
+        assertEquals("{block.minecraft.flower_pot} +39 weitere", plain(Extras.rowName(pots)))
+        val line = Extras.rowLine(TreasureKind.HYLIAN_LUCK, pots)
+        assertEquals("{block.minecraft.flower_pot} +39 weitere", plain(line))
+        val hover = plain(line.hoverEvent()!!.value() as Component)
+        assertTrue(hover.startsWith("Blöcke\n{block.minecraft.flower_pot}, {block.minecraft.potted_plant_1}, "), hover)
+        assertTrue(hover.endsWith("{block.minecraft.potted_plant_39}"), hover)
+        for (bedrock in listOf(false, true)) {
+            val screen = Extras.treasures(page, words, bedrock, clicks, Nav.Overview, icons = false)
+            assertEquals("{block.minecraft.flower_pot} +39 weitere", plain(screen.buttons.first().label))
+        }
+        val list = Extras.treasureRow(page, 0, words, clicks, Nav.Treasures(TreasureKind.HYLIAN_LUCK, Nav.Overview))!!
+        assertTrue(body(list).startsWith("Blöcke: {block.minecraft.flower_pot}, {block.minecraft.potted_plant_1}"), body(list))
+        assertEquals("{block.minecraft.flower_pot} +39 weitere", plain(list.title).trim())
+    }
+
+    /**
+     * The block names are the client's to translate, so the server can't measure them; mcMMO's default groups are
+     * named by their shortest block (TreasureMath.shortest), and that name in English with the count fits a 150 px
+     * button in every bundled language's words.
+     */
+    @Test
+    fun `a row's button label fits with the count, in every bundled language`() {
+        val groups = listOf(
+            listOf("Flower_Pot", "Potted_Flowering_Azalea_Bush", "Potted_Crimson_Fungus", "Potted_Mangrove_Propagule"),
+            listOf("Fern", "Short_Grass", "Dark_Oak_Sapling", "Dead_Bush", "Cherry_Sapling", "Pale_Oak_Sapling"),
+            listOf("Allium", "Azure_Bluet", "Lily_Of_The_Valley", "Cornflower", "Oxeye_Daisy"),
+            listOf("Coarse_Dirt", "Podzol", "Rooted_Dirt", "Mycelium", "Dirt_Path", "Grass_Block", "Mud", "Dirt"),
+        )
+        for (name in Texts.BUNDLED) {
+            Texts.current = Texts.load(Texts.parse(name))
+            for (group in groups) {
+                val shown = group[TreasureMath.shortest(group)].replace('_', ' ')
+                val label = shown + " " + Texts.current.get("menu.treasures.more-blocks", "39")
+                assertTrue(de.devsylum.mcmmogui.text.LabelWidth.fits(LabelWidth.of(label), Screens.BUTTON_WIDTH), "$name: $label, ${LabelWidth.of(label)} px")
+            }
+        }
     }
 
     @Test
@@ -289,6 +362,14 @@ class ExtrasTest {
     }
 
     @Test
+    fun `settings - a click another plugin cancelled says so in the status line, in red, and keeps the switches`() {
+        val screen = Extras.preferences(all, bedrock = false, clicks, Nav.Overview, Extras.refused(), refused = true)
+        assertEquals("Der Server hat das abgelehnt.", body(screen))
+        assertEquals(listOf(Screens.UNAVAILABLE_HINT), colours(screen.body.single().text))
+        assertEquals(5, screen.buttons.size)
+    }
+
+    @Test
     fun `settings - the abilities tooltip names the player's own key, after sneak where abilities need it, and what Off costs`() {
         val plainTooltip = plain(Extras.preferences(all, bedrock = false, clicks, Nav.Overview, blastMining = "Sprengabbau").buttons[0].tooltip!!)
         assertTrue(plainTooltip.contains("An: [key.use] mit einem Werkzeug"), plainTooltip)
@@ -334,7 +415,7 @@ class ExtrasTest {
         val screen = Extras.boosts(b, bedrock = false, clicks, Nav.Overview)
         assertEquals(
             listOf(
-                "Für alle · läuft seit 1 h 20 min\nBergbau ×3 · ×2 auf jeden anderen Skill",
+                "Für alle · läuft seit 1 Std. 20 Min.\nBergbau ×3 · ×2 auf jeden anderen Skill",
                 "Deine\nErfahrung: ×1,5 auf jeden Skill\nGlück: Angeln, Graben · Fähigkeiten, die vom Zufall abhängen, lösen ein Drittel öfter aus\n" +
                     "Schnelle Erholung: Abklingzeiten 50 % kürzer\nAusdauer: Superfähigkeiten halten 4 s länger",
                 "Zusammen\nBergbau ×4,5 · ×3 auf jeden anderen Skill",
@@ -354,6 +435,24 @@ class ExtrasTest {
         assertEquals(listOf(Texts.current.get("menu.boosts.none")), Extras.boosts(Boosts(), false, clicks, Nav.Overview).body.map { plain(it.text) })
         // The server's own normal is no boost
         assertFalse(boosts(normal = 2.0).event)
+    }
+
+    @Test
+    fun `a rate changed without an event - a boost in neutral words, never gold or called an event`() {
+        val quiet = boosts(event = names.associateWith { 2.0 }).copy(announced = false)
+        assertTrue(quiet.event, "still a boost")
+        val line = Extras.boostText(quiet)!!
+        assertEquals("XP-Rate: ×2 auf jeden Skill", plain(line))
+        assertFalse(Screens.HIGHLIGHT in colours(line))
+        assertEquals("XP-Rate: ×2 auf jeden Skill, mit deinem Bonus ×3", plain(Extras.boostText(quiet.copy(perks = names.associateWith { 1.5 }))!!))
+        val screen = Extras.boosts(quiet, bedrock = false, clicks, Nav.Overview)
+        assertFalse(Screens.HIGHLIGHT in colours(screen.body[0].text))
+        val skill = quiet.copy(perks = names.associateWith { 1.5 }).of("Bergbau")!!
+        assertFalse(skill.announced)
+        val page = SkillPage(mining.copy(boost = skill), emptyList(), "F", "S", emptyList(), null, 3)
+        assertEquals("XP ×3 gerade jetzt · Server-Rate ×2, dein Bonus ×1,5 »", plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")[2])
+        // An announced one is gold, as before
+        assertTrue(Screens.HIGHLIGHT in colours(Extras.boostText(quiet.copy(announced = true))!!))
     }
 
     private val skills = names.mapIndexed { i, name -> SkillEntry("SKILL$i", name, "iron_pickaxe", 100, 10, 100) }

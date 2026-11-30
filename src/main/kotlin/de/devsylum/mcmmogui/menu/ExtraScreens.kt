@@ -36,6 +36,22 @@ object Extras {
 
     private fun t(key: String, vararg args: Any): String = Texts.current.get(key, *args)
 
+    /** [key]'s sentence with its `{n}` filled from [values]: the words soft, the values (chances, odds) in white. */
+    internal fun phrase(key: String, vararg values: String): Component {
+        val template = t(key)
+        val parts = mutableListOf<Component>()
+        var at = 0
+        for (match in PLACEHOLDER.findAll(template)) {
+            if (match.range.first > at) parts += text(template.substring(at, match.range.first), SOFT)
+            parts += text(values.getOrElse(match.groupValues[1].toInt()) { match.value }, NamedTextColor.WHITE)
+            at = match.range.last + 1
+        }
+        if (at < template.length) parts += text(template.substring(at), SOFT)
+        return Component.textOfChildren(*parts.toTypedArray())
+    }
+
+    private val PLACEHOLDER = Regex("\\{(\\d+)\\}")
+
     val BOOSTS: String get() = t("menu.title.boosts")
     val PREFERENCES: String get() = t("menu.title.preferences")
     val TREASURES: String get() = t("menu.treasures")
@@ -96,17 +112,24 @@ object Extras {
         return parts.joinToString(SEPARATOR)
     }
 
+    /** Gold only for an announced event that raises XP. */
+    private fun gold(boosts: Boosts): Boolean = boosts.announced && boosts.rates.values.none { it < boosts.normal }
+
     private fun capitalized(s: String): String = s.replaceFirstChar { it.titlecase(Texts.current.locale) }
 
     private fun together(boosts: Boosts): Map<String, Double> = boosts.rates.keys.associateWith(boosts::together)
 
-    /** Gold while an /xprate event runs (white for one below normal, which only mcMMO 2.2 allows); soft for a perk alone. */
+    /**
+     * Gold and "XP event" while mcMMO announced one (white for one below normal, which only mcMMO 2.2 allows); a rate
+     * changed without an event (`/xprate <rate> false`) in white and neutral words; soft for a perk alone.
+     */
     internal fun boostText(boosts: Boosts): Component? = when {
         boosts.event -> {
             val event = rates(boosts.rates, boosts.normal)
-            val line = if (boosts.xpPerk) t("menu.boosts.line.event-perk", event, rates(together(boosts), boosts.normal, short = true))
-            else t("menu.boosts.line.event", event)
-            text(line, if (boosts.rates.values.any { it < boosts.normal }) NamedTextColor.WHITE else Screens.HIGHLIGHT)
+            val kind = if (boosts.announced) "event" else "rate"
+            val line = if (boosts.xpPerk) t("menu.boosts.line.$kind-perk", event, rates(together(boosts), boosts.normal, short = true))
+            else t("menu.boosts.line.$kind", event)
+            text(line, if (gold(boosts)) Screens.HIGHLIGHT else NamedTextColor.WHITE)
         }
         boosts.xpPerk -> text(t("menu.boosts.line.perk", rates(boosts.perks, 1.0, short = true)), SOFT)
         else -> null
@@ -130,7 +153,11 @@ object Extras {
             if (boost.perk == null) now
             else Component.textOfChildren(
                 now,
-                text(SEPARATOR + t("menu.boosts.skill.event", Format.rate(boost.event)) + ", " + t("menu.boosts.skill.perk", Format.rate(boost.perk)), if (bedrock) SOFT else LINK),
+                text(
+                    SEPARATOR + t(if (boost.announced) "menu.boosts.skill.event" else "menu.boosts.skill.rate", Format.rate(boost.event)) + ", " +
+                        t("menu.boosts.skill.perk", Format.rate(boost.perk)),
+                    if (bedrock) SOFT else LINK,
+                ),
             )
         }
         if (bedrock) return line
@@ -196,7 +223,7 @@ object Extras {
             TreasureKind.ARCHAEOLOGY -> "menu.treasures.summary.archaeology"
         }
         val template = t(key)
-        val about = if (chance > 0.0) text(" " + t("menu.treasures.about", Format.oneIn(chance)), SOFT) else null
+        val about = if (chance > 0.0) Component.textOfChildren(text(" "), phrase("menu.treasures.about", Format.oneIn(chance))) else null
         return Component.textOfChildren(
             *listOfNotNull(
                 text(template.substringBefore("{0}")),
@@ -215,29 +242,39 @@ object Extras {
         return if (item.amount > 1) Component.textOfChildren(name, text(" ×" + Format.number(item.amount))) else name
     }
 
-    /** "25 % of shakes", "0.13 % per block", "50 % of finds". */
-    internal fun chanceText(kind: TreasureKind, chance: Double): String = when (kind) {
-        TreasureKind.SHAKE -> t("menu.treasures.of-shakes", Format.chance(chance))
-        TreasureKind.HYLIAN_LUCK -> t("menu.treasures.of-finds", Format.chance(chance))
-        else -> t("menu.treasures.per-block", Format.chance(chance))
+    /** "25 % of shakes", "0.13 % per block", "50 % of finds": the chance in white, the words soft. */
+    internal fun chanceText(kind: TreasureKind, chance: Double): Component = when (kind) {
+        TreasureKind.SHAKE -> phrase("menu.treasures.of-shakes", Format.chance(chance))
+        TreasureKind.HYLIAN_LUCK -> phrase("menu.treasures.of-finds", Format.chance(chance))
+        else -> phrase("menu.treasures.per-block", Format.chance(chance))
     }
 
-    private fun rowName(row: TreasureRow): Component = row.name.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
+    /** The row's name, "+3 more" where it stands for several blocks: short enough for a button. */
+    internal fun rowName(row: TreasureRow): Component {
+        val name = if (row.others.isEmpty()) row.name
+        else Component.textOfChildren(row.name, text(" " + t("menu.treasures.more-blocks", Format.number(row.others.size))))
+        return name.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
+    }
+
+    /** Every block a row stands for, where it stands for several. */
+    private fun allBlocks(row: TreasureRow): Component? =
+        if (row.others.isEmpty()) null else Component.join(net.kyori.adventure.text.JoinConfiguration.separator(text(", ")), listOf(row.name) + row.others)
 
     /** Fishing: "Common 3.5 % · each about 1 in 57"; the others name the mob, the blocks, the plants. */
     internal fun rowLine(kind: TreasureKind, row: TreasureRow): Component {
-        val rate = row.rate ?: return rowName(row)
+        val rate = row.rate ?: return allBlocks(row)?.let { rowName(row).hoverEvent(HoverEvent.showText(lines(listOf(header(t("menu.treasures.blocks")), it)))) } ?: rowName(row)
         return Component.textOfChildren(
             rowName(row),
             text(" " + Format.chance(rate), NamedTextColor.WHITE),
-            text(SEPARATOR + t("menu.treasures.each", Format.oneIn(rate / row.items.size)), SOFT),
+            text(SEPARATOR, SOFT),
+            phrase("menu.treasures.each", Format.oneIn(rate / row.items.size)),
         )
     }
 
     private fun itemHover(kind: TreasureKind, row: TreasureRow, item: TreasureItem): Component = lines(
         listOfNotNull(
             itemName(item).colorIfAbsent(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
-            if (row.rate != null) rowName(row) else item.chance?.let { text(chanceText(kind, it), SOFT) },
+            if (row.rate != null) rowName(row) else item.chance?.let { chanceText(kind, it) },
         ),
     )
 
@@ -277,7 +314,7 @@ object Extras {
             return Screens.withBack(title(page, words, true), body, emptyList(), 1, back, clicks)
         }
         val buttons = rows.map { (i, row) ->
-            val name = if (bedrock) row.name else rowName(row)
+            val name = if (bedrock) rowName(row).color(null) else rowName(row)
             val label = if (row.rate == null) name
             else Component.textOfChildren(name, text(SEPARATOR + Format.chance(row.rate), if (bedrock) null else NamedTextColor.WHITE))
             button(label, null, Screens.BUTTON_WIDTH, Nav.TreasureRow(self, i), clicks)
@@ -289,14 +326,15 @@ object Extras {
     fun treasureRow(page: TreasurePage, index: Int, words: Words, clicks: Clicks, of: Nav.Treasures): Screen? {
         val row = page.rows.getOrNull(index)?.takeIf { it.items.isNotEmpty() } ?: return null
         val lines = mutableListOf<Component>()
+        allBlocks(row)?.let { lines += Component.textOfChildren(text(t("menu.treasures.blocks") + ": ", SOFT), it) }
         row.rate?.let { rate ->
-            lines += text(t("menu.treasures.rarity.summary", Format.chance(rate), Format.number(row.items.size), Format.oneIn(rate / row.items.size)), SOFT)
+            lines += phrase("menu.treasures.rarity.summary", Format.chance(rate), Format.number(row.items.size), Format.oneIn(rate / row.items.size))
         }
         for (item in row.items) {
             lines += if (item.chance == null) itemName(item)
-            else Component.textOfChildren(itemName(item), text(SEPARATOR + chanceText(page.kind, item.chance), SOFT))
+            else Component.textOfChildren(itemName(item), text(SEPARATOR, SOFT), chanceText(page.kind, item.chance))
         }
-        return Screens.withBack(title(page, words, false, row.name), listOf(Body(lines(lines), Screens.BODY_WIDTH)), emptyList(), 1, of, clicks)
+        return Screens.withBack(title(page, words, false, rowName(row).color(null)), listOf(Body(lines(lines), Screens.BODY_WIDTH)), emptyList(), 1, of, clicks)
     }
 
     // ---------- Your settings ----------
@@ -335,6 +373,9 @@ object Extras {
     private fun split(template: String, part: Component): Component =
         Component.textOfChildren(text(template.substringBefore("{0}")), part, text(template.substringAfter("{0}", "")))
 
+    /** Another plugin cancelled the click's command: mcMMO never ran it. */
+    fun refused(): String = t("menu.preferences.refused")
+
     fun state(on: Boolean): String = t(if (on) "menu.preferences.on" else "menu.preferences.off")
 
     /** "✔ Skill messages are off." and so on, after [action] left the switches at [now]. */
@@ -354,10 +395,16 @@ object Extras {
      * Two columns, one button per switch, "Name: State". One status line, always there: the soft note, or for one
      * redraw [feedback], so the switches never move. Bedrock, without tooltips, gets what each does in the body.
      */
-    fun preferences(switches: Switches, bedrock: Boolean, clicks: Clicks, back: Nav, feedback: String? = null, blastMining: String = ""): Screen {
+    fun preferences(
+        switches: Switches, bedrock: Boolean, clicks: Clicks, back: Nav, feedback: String? = null, blastMining: String = "", refused: Boolean = false,
+    ): Screen {
         val self = Nav.Preferences(back)
         val list = switches(switches, blastMining)
-        val status = if (feedback != null) text(feedback, DONE) else text(t("menu.preferences.note"), SOFT)
+        val status = when {
+            feedback == null -> text(t("menu.preferences.note"), SOFT)
+            refused -> text(feedback, Screens.UNAVAILABLE_HINT)
+            else -> text(feedback, DONE)
+        }
         val body = if (!bedrock) listOf(Body(status, Screens.BODY_WIDTH))
         else listOf(
             Body(
@@ -379,9 +426,8 @@ object Extras {
     fun boosts(boosts: Boosts, bedrock: Boolean, clicks: Clicks, back: Nav, icons: Boolean = true): Screen {
         val body = mutableListOf<Body>()
         if (boosts.event) {
-            val below = boosts.rates.values.any { it < boosts.normal }
             val head = Component.textOfChildren(
-                text(t("menu.boosts.everyone"), if (below) NamedTextColor.WHITE else Screens.HIGHLIGHT, TextDecoration.BOLD),
+                text(t("menu.boosts.everyone"), if (gold(boosts)) Screens.HIGHLIGHT else NamedTextColor.WHITE, TextDecoration.BOLD),
                 boosts.since?.let { text(SEPARATOR + t("menu.boosts.running", Format.duration(it)), SOFT) } ?: Component.empty(),
             )
             body += Body(lines(listOf(head, text(capitalized(rates(boosts.rates, boosts.normal))))), Screens.BODY_WIDTH)
@@ -392,7 +438,7 @@ object Extras {
         if (boosts.luck.isNotEmpty()) {
             yours += Component.textOfChildren(text(names.lucky + ": " + boosts.luck.joinToString(", ")), text(SEPARATOR + t("menu.boosts.luck"), SOFT))
         }
-        boosts.cooldown?.let { yours += Component.textOfChildren(text(names.cooldowns + ": "), text(t("menu.boosts.cooldowns", "$it %"), SOFT)) }
+        boosts.cooldown?.let { yours += Component.textOfChildren(text(names.cooldowns + ": "), text(t("menu.boosts.cooldowns", Format.wholePercent(it)), SOFT)) }
         boosts.endurance?.let { yours += Component.textOfChildren(text(names.activation + ": "), text(t("menu.boosts.endurance", Format.number(it)), SOFT)) }
         if (yours.isNotEmpty()) body += Body(lines(listOf(header(t("menu.boosts.yours"))) + yours), Screens.BODY_WIDTH)
         if (boosts.event && boosts.xpPerk) {

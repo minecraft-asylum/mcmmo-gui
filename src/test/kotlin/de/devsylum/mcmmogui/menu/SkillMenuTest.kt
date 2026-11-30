@@ -43,4 +43,14 @@ class SkillMenuTest {
         assertNull(SkillMenu.attempt<Int>(logger, "profile of a") { throw NoClassDefFoundError("com/gmail/nossr50/datatypes/player/PlayerProfile") })
         assertEquals(2, logged.size)
     }
+
+    @Test
+    fun `a switch fires the line a player types, and runs mcMMO's own command unless a listener changed it`() {
+        assertEquals("/mcability", SkillMenu.typed(Action.Abilities))
+        assertEquals("/mmoxpbar disable", SkillMenu.typed(Action.XpBars(on = false)))
+        assertEquals("mcmmo:mcability", SkillMenu.dispatched(Action.Abilities, "/mcability"))
+        assertEquals("mcmmo:mmoxpbar reset", SkillMenu.dispatched(Action.XpBars(on = true), "/mmoxpbar reset"))
+        // A listener that rewrote the line gets what it wrote, as for a typed command
+        assertEquals("othercmd", SkillMenu.dispatched(Action.Notifications, "/othercmd"))
+    }
 }

@@ -13,7 +13,6 @@ import com.gmail.nossr50.datatypes.treasure.Treasure
 import com.gmail.nossr50.locale.LocaleLoader
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.Permissions
-import com.gmail.nossr50.util.experience.ExperienceBarManager
 import com.gmail.nossr50.util.random.ProbabilityUtil
 import com.gmail.nossr50.util.skills.PerksUtils
 import com.gmail.nossr50.util.skills.RankUtils
@@ -22,7 +21,6 @@ import de.devsylum.mcmmogui.McmmoVersion
 import de.devsylum.mcmmogui.text.Legacy
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
-import net.kyori.adventure.text.JoinConfiguration
 import org.bukkit.Material
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
@@ -40,6 +38,9 @@ import kotlin.math.roundToInt
  * the way mcMMO's own commands read it.
  */
 class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val source: McmmoSource) {
+
+    // First: every read below, startRate's included, logs through optional()
+    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** mcMMO 2.3.000+: the level-up sound switch, a quiet `/mmoxpbar disable`, per-skill rates and since when. */
     val from23 = McmmoVersion.atLeast(mcmmoVersion, "2.3.000")
@@ -59,14 +60,20 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         // A skill the player may not use is greyed out on the overview; its page has no treasures either
         if (!player.hasPermission(Nodes.skill(PrimarySkillType.valueOf(kind.skillId)))) return@optional null
         if (!Permissions.isSubSkillEnabled(player, sub)) return@optional null
-        val level = mmo.getSkillLevel(PrimarySkillType.valueOf(kind.skillId))
+        val skill = PrimarySkillType.valueOf(kind.skillId)
+        val level = mmo.getSkillLevel(skill)
+        // The Lucky perk raises the static chances Shake, Archaeology and Hylian Luck roll; Treasure Hunter's rarity
+        // rates are no such roll (FishingManager), so Fishing is shown as it is
+        val lucky = Permissions.lucky(player, skill)
         when (kind) {
             TreasureKind.FISHING -> fishing(sub, mmo.fishingManager.lootTier, level)
-            TreasureKind.SHAKE -> shake(sub, RankUtils.getRank(player, sub), level)
-            TreasureKind.ARCHAEOLOGY -> byLevel(kind, sub, level, TreasureConfig.getInstance().excavationMap, null)
+            TreasureKind.SHAKE -> shake(sub, RankUtils.getRank(player, sub), level, lucky)
+            TreasureKind.ARCHAEOLOGY -> byLevel(kind, sub, level, TreasureConfig.getInstance().excavationMap, null, lucky)
             TreasureKind.HYLIAN_LUCK -> byLevel(
                 kind, sub, level, TreasureConfig.getInstance().hylianMap,
-                optional("Hylian Luck chance", null) { ProbabilityUtil.chanceOfSuccessPercentage(mmo, sub, false) * 100.0 },
+                // isSkillRNGSuccessful applies the Lucky perk the same way
+                optional("Hylian Luck chance", null) { ProbabilityUtil.chanceOfSuccessPercentage(mmo, sub, lucky) * 100.0 }?.coerceAtMost(100.0),
+                lucky,
             )
         }
     }
@@ -77,9 +84,9 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         val top = RankUtils.getHighestRank(sub)
         when (kind) {
             TreasureKind.FISHING -> fishing(sub, top, Int.MAX_VALUE)
-            TreasureKind.SHAKE -> shake(sub, top, Int.MAX_VALUE)
-            TreasureKind.ARCHAEOLOGY -> byLevel(kind, sub, Int.MAX_VALUE, TreasureConfig.getInstance().excavationMap, null)
-            TreasureKind.HYLIAN_LUCK -> byLevel(kind, sub, Int.MAX_VALUE, TreasureConfig.getInstance().hylianMap, 10.0)
+            TreasureKind.SHAKE -> shake(sub, top, Int.MAX_VALUE, false)
+            TreasureKind.ARCHAEOLOGY -> byLevel(kind, sub, Int.MAX_VALUE, TreasureConfig.getInstance().excavationMap, null, false)
+            TreasureKind.HYLIAN_LUCK -> byLevel(kind, sub, Int.MAX_VALUE, TreasureConfig.getInstance().hylianMap, 10.0, false)
         }
     }
 
@@ -108,18 +115,18 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
             maxRank = max,
             level = level,
             nextLevel = if (shown < max) RankUtils.getRankUnlockLevel(sub, shown + 1) else null,
-            chance = rows.filter { it.items.isNotEmpty() }.sumOf { it.rate ?: 0.0 },
+            chance = TreasureMath.total(rows.map { (it.rate ?: 0.0) to it.items.isNotEmpty() }),
             rows = rows,
             unlockLevel = if (tier < 1) RankUtils.getRankUnlockLevel(sub, 1) else null,
         )
     }
 
     /**
-     * Shake's chance per mob reeled in follows its rank (FishingManager.getShakeChance); which item comes is each
-     * one's Drop_Chance, walked in config order (Fishing.chooseDrop), so a list adding up past 100 cuts the last ones
-     * short. A player's "INVENTORY" entry (mcMMO's BEDROCK stand-in for stealing from their inventory) is no item.
+     * Shake's chance per mob reeled in follows its rank (FishingManager.getShakeChance), raised by the Lucky perk;
+     * which item comes is TreasureMath.shake, over the whole list. A player's "INVENTORY" entry (mcMMO's BEDROCK
+     * stand-in for stealing from their inventory) takes its share of the roll but is no item, so it is not shown.
      */
-    private fun shake(sub: SubSkillType, rank: Int, level: Int): TreasurePage? {
+    private fun shake(sub: SubSkillType, rank: Int, level: Int, lucky: Boolean): TreasurePage? {
         val map = FishingTreasureConfig.getInstance().shakeMap
         val max = RankUtils.getHighestRank(sub)
         val shown = rank.coerceIn(1, maxOf(1, max))
@@ -127,12 +134,10 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
             .filter { it.key.name != "UNKNOWN" }
             .sortedBy { it.key.name }
             .mapNotNull { (type, list) ->
-                var left = 100.0
-                val items = list.filterNot { type == EntityType.PLAYER && it.drop.type == Material.BEDROCK }.mapNotNull { treasure ->
-                    val chance = treasure.dropChance.coerceIn(0.0, left)
-                    left -= chance
-                    if (chance > 0.0) copy(treasure.drop, chance) else null
-                }
+                val shares = TreasureMath.shake(list.map { it.dropChance })
+                val items = list.zip(shares)
+                    .filterNot { (treasure, _) -> type == EntityType.PLAYER && treasure.drop.type == Material.BEDROCK }
+                    .mapNotNull { (treasure, share) -> if (share > 0.0) copy(treasure.drop, share) else null }
                 if (items.isEmpty()) null else TreasureRow(Component.translatable(type.translationKey), items = items)
             }
         if (rows.isEmpty()) return null
@@ -143,60 +148,51 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
             maxRank = max,
             level = level,
             nextLevel = if (shown < max) RankUtils.getRankUnlockLevel(sub, shown + 1) else null,
-            chance = mcMMO.p.advancedConfig.getShakeChance(shown),
+            chance = TreasureMath.lucky(mcMMO.p.advancedConfig.getShakeChance(shown), lucky),
             rows = rows,
             unlockLevel = if (rank < 1) RankUtils.getRankUnlockLevel(sub, 1) else null,
         )
     }
 
     /**
-     * Archaeology and Hylian Luck: each treasure has a level of its own (Level_Requirement), and is listed under the
-     * blocks it comes from, blocks with the same list in one row. Below the first treasure's level (or Hylian Luck's
-     * unlock), what comes first. Archaeology rolls each treasure on its own per block; Hylian Luck walks the list and
-     * the first success wins (HerbalismManager.processHylianLuck), so an item's chance is what the ones before it
-     * leave: with mcMMO's default 100 % each, only the first of a list ever comes, and the others aren't listed.
+     * Archaeology and Hylian Luck: TreasureMath.byLevel, blocks in mcMMO's key order. Hylian Luck can't trigger below
+     * its rank 1 (HerbalismManager.canUseHylianLuck), so there it has no chance to show, only the level it comes at.
+     * A row is named by one of its blocks (mcMMO expands Hylian Luck's Pots into every potted plant), the others listed
+     * where there is room.
      */
-    private fun byLevel(kind: TreasureKind, sub: SubSkillType, level: Int, map: Map<String, List<Treasure>>, chance: Double?): TreasurePage? {
-        if (map.values.all { it.isEmpty() }) return null
-        val sequential = kind == TreasureKind.HYLIAN_LUCK
-        val levels = map.values.flatten().map { it.dropLevel }
-        val gate = if (sequential) RankUtils.getRankUnlockLevel(sub, 1) else 0
-        val first = maxOf(gate, levels.min())
-        val shown = maxOf(level, first)
-        val lists = LinkedHashMap<List<TreasureItem>, MutableList<String>>()
-        for ((block, treasures) in map.entries.sortedBy { it.key }) {
-            val eligible = treasures.filter { it.dropLevel <= shown }
-            val items = if (sequential) {
-                var left = 1.0
-                eligible.mapNotNull { treasure ->
-                    val p = treasure.dropChance.coerceIn(0.0, 100.0) / 100.0
-                    val chance = left * p * 100.0
-                    left *= 1.0 - p
-                    if (chance > 0.0) copy(treasure.drop, chance) else null
-                }
-            } else eligible.filter { it.dropChance > 0.0 }.map { copy(it.drop, it.dropChance) }
-            if (items.isNotEmpty()) lists.getOrPut(items) { mutableListOf() } += block
+    private fun byLevel(
+        kind: TreasureKind, sub: SubSkillType, level: Int, map: Map<String, List<Treasure>>, chance: Double?, lucky: Boolean,
+    ): TreasurePage? {
+        val entries = map.entries.sortedBy { it.key }.associateTo(LinkedHashMap()) { (block, list) ->
+            block to list.map { TreasureMath.Entry(it, it.dropLevel, it.dropChance) }
         }
-        if (lists.isEmpty()) return null
-        val rows = lists.map { (items, blocks) -> TreasureRow(blockNames(blocks), items = items) }
+        val gate = if (kind == TreasureKind.HYLIAN_LUCK) RankUtils.getRankUnlockLevel(sub, 1) else 0
+        val levels = TreasureMath.byLevel(entries, level, gate, kind == TreasureKind.HYLIAN_LUCK, lucky) ?: return null
+        val rows = levels.groups.map { group ->
+            val names = group.blocks.map(::blockName)
+            val first = TreasureMath.shortest(group.blocks)
+            TreasureRow(
+                names[first],
+                items = group.items.map { (treasure, share) -> copy(treasure.drop, share) },
+                others = names.filterIndexed { i, _ -> i != first },
+            )
+        }
         return TreasurePage(
             kind = kind,
             name = subName(sub),
             rank = 0,
             maxRank = 0,
             level = level,
-            nextLevel = (levels + gate).filter { it > shown }.minOrNull(),
-            chance = chance,
+            nextLevel = levels.nextLevel,
+            chance = if (levels.unlockLevel != null && kind == TreasureKind.HYLIAN_LUCK) null else chance,
             rows = rows,
-            unlockLevel = if (level < first) first else null,
+            unlockLevel = levels.unlockLevel,
         )
     }
 
-    /** "Dirt, Coarse Dirt, Podzol" in the client's words; mcMMO's keys are material names written "Grass_Block". */
-    private fun blockNames(blocks: List<String>): Component = Component.join(
-        JoinConfiguration.separator(text(", ")),
-        blocks.map { block -> Material.matchMaterial(block)?.let { Component.translatable(it.translationKey) } ?: text(block.replace('_', ' ')) },
-    )
+    /** In the client's words; mcMMO's keys are material names written "Grass_Block". */
+    private fun blockName(block: String): Component =
+        Material.matchMaterial(block)?.let { Component.translatable(it.translationKey) } ?: text(block.replace('_', ' '))
 
     /** Type, amount and custom name only; the stack itself is never kept, shown or changed. */
     private fun copy(stack: ItemStack, chance: Double? = null): TreasureItem {
@@ -209,13 +205,14 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
 
     /**
      * Each switch hidden unless the player may run its command (as CommandRedirect decides "may run") and the server
-     * has its feature on. The level-up sound and XP bars need mcMMO 2.3.000: its `/mmoxpbar disable` before that posts
+     * has its feature on. /mcability's command permission also lets in holders of only its `.others` node, while the
+     * player's own switch needs mcmmo.commands.mcability (McabilityCommand's hasSelfPermission), so that is asked too. The level-up sound and XP bars need mcMMO 2.3.000: its `/mmoxpbar disable` before that posts
      * a chat line per skill.
      */
     fun switches(player: Player, mmo: McMMOPlayer): Switches = optional("switches", Switches()) {
         val general = mcMMO.p.generalConfig
         Switches(
-            abilities = if (general.abilitiesEnabled && source.mayRun(player, "mcability")) mmo.abilityUse else null,
+            abilities = if (general.abilitiesEnabled && source.mayRun(player, "mcability") && Permissions.mcability(player)) mmo.abilityUse else null,
             notifications = if (source.mayRun(player, "mcnotify")) mmo.useChatNotifications() else null,
             sound = if (from23 && general.levelUpSoundsEnabled && SoundConfig.getInstance().getIsEnabled(SoundType.LEVEL_UP) &&
                 source.mayRun(player, "mclevelupsound")
@@ -230,7 +227,7 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
     private fun barsOn(mmo: McMMOPlayer): Boolean? = optional("XP bar state", null) {
         @Suppress("UNCHECKED_CAST")
         val disabled = Reflection.disabledBars?.get(mmo.experienceBarManager) as? Set<PrimarySkillType> ?: return@optional null
-        !McmmoSkills.nonChild.all { it in disabled }
+        TreasureMath.barsOn(disabled, McmmoSkills.nonChild)
     }
 
     /** Whether a skill page says abilities are off: while they are, on a skill with a super ability. */
@@ -243,8 +240,10 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
 
     /**
      * /xprate per skill (getExperienceGainsMultiplier, 2.3.000+; before, the global rate), against the rate the
-     * server started with (XprateCommand's ORIGINAL_XP_RATE, what /xprate compares against). Perks asked as mcMMO's
-     * login message asks them.
+     * server started with (XprateCommand's ORIGINAL_XP_RATE, what /xprate compares against); an event only while
+     * mcMMO says one runs (`/xprate <rate> false` changes the rate quietly). Since when: the global rate's time while
+     * it differs, else the earliest of the per-skill rates', as `/xprate show` gives each. XP perks from
+     * getXpPerkMultiplier where mcMMO has it, else as mcMMO's login message asks them.
      */
     fun boosts(player: Player, mmo: McMMOPlayer): Boosts = optional("boosts", Boosts()) {
         val skills = source.skills()
@@ -253,13 +252,15 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         val normal = normal()
         val global = experience.experienceGainsGlobalMultiplier
         val rates = nonChild.associate { source.name(it) to (Gated.rate(experience, it) ?: global) }
-        val since = if (global != normal) Gated.since(experience)?.takeIf { it > 0 }?.let { System.currentTimeMillis() - it } else null
-        // handleXpPerks prints debug lines for a player in mcMMO's debug mode
-        val perks = if (mmo.isDebugMode) emptyMap() else nonChild.associate { source.name(it) to rounded(PerksUtils.handleXpPerks(player, 1f, it).toDouble()) }
+        val set = if (global != normal) Gated.since(experience)
+        else nonChild.filter { (Gated.rate(experience, it) ?: global) != normal }.mapNotNull { Gated.since(experience, it) }.filter { it > 0 }.minOrNull()
+        val since = set?.takeIf { it > 0 }?.let { System.currentTimeMillis() - it }
+        val perks = nonChild.mapNotNull { skill -> perk(player, mmo, skill)?.let { source.name(skill) to it } }.toMap()
         val cooldown = (100 - (PerksUtils.handleCooldownPerks(player, COOLDOWN_PROBE) * 100.0 / COOLDOWN_PROBE).roundToInt()).takeIf { it > 0 }
         Boosts(
             rates = rates,
             normal = normal,
+            announced = optional("XP event", true) { mcMMO.p.isXPEventEnabled },
             since = since,
             perks = perks,
             luck = skills.filter { Permissions.lucky(player, it) }.map(source::name).sortedWith(McmmoSource.COLLATOR),
@@ -299,54 +300,46 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
 
     private fun rounded(x: Double): Double = Math.round(x * 100) / 100.0
 
+    /** Null where it can't be read without side effects: handleXpPerks prints debug lines in mcMMO's debug mode. */
+    private fun perk(player: Player, mmo: McMMOPlayer, skill: PrimarySkillType): Double? = optional("XP perk", null) {
+        Gated.xpPerk(player, skill) ?: if (mmo.isDebugMode) null else rounded(PerksUtils.handleXpPerks(player, 1f, skill).toDouble())
+    }
+
     /** The rate /xprate compares against; the startup capture if mcMMO's can't be read. */
     fun normal(): Double = optional("normal XP rate", startRate) {
         val executor = mcMMO.p.getCommand("xprate")?.executor as? XprateCommand
         executor?.let { Reflection.originalXpRate?.getDouble(it) } ?: startRate
     }
 
-    /** Members only some releases have: one handle each, looked up once, null where missing. LinkageTest lists them. */
+    /** Members only some releases have: one handle each, looked up once, null where missing. LinkageTest checks the same list. */
     internal inner class GatedMembers {
-        private val lookup = MethodHandles.publicLookup()
+        private fun handle(member: Member, gated: Boolean = true): MethodHandle? = if (gated && !from23) null else lookup(member)
 
-        private fun handle(owner: Class<*>, name: String, type: MethodType): MethodHandle? =
-            if (!from23) null else try {
-                lookup.findVirtual(owner, name, type)
-            } catch (_: ReflectiveOperationException) {
-                null
-            }
-
-        private val useLevelUpSounds = handle(McMMOPlayer::class.java, "useLevelUpSounds", MethodType.methodType(Boolean::class.javaPrimitiveType))
-        private val multiplier = handle(
-            ExperienceConfig::class.java, "getExperienceGainsMultiplier",
-            MethodType.methodType(Double::class.javaPrimitiveType, PrimarySkillType::class.java),
-        )
-        private val setMillis = handle(ExperienceConfig::class.java, "getExperienceGainsGlobalMultiplierSetMillis", MethodType.methodType(Long::class.javaPrimitiveType))
+        private val useLevelUpSounds = handle(LEVEL_UP_SOUNDS)
+        private val multiplier = handle(SKILL_RATE)
+        private val globalSet = handle(GLOBAL_RATE_SET)
+        private val skillSet = handle(SKILL_RATE_SET)
+        // In no release yet (mcMMO's master after 2.3.002), so asked whatever the version
+        private val xpPerk = handle(XP_PERK, gated = false)
 
         fun levelUpSounds(mmo: McMMOPlayer): Boolean? = useLevelUpSounds?.invokeWithArguments(mmo) as Boolean?
 
         fun rate(config: ExperienceConfig, skill: PrimarySkillType): Double? = multiplier?.invokeWithArguments(config, skill) as Double?
 
-        fun since(config: ExperienceConfig): Long? = setMillis?.invokeWithArguments(config) as Long?
+        fun since(config: ExperienceConfig): Long? = globalSet?.invokeWithArguments(config) as Long?
+
+        fun since(config: ExperienceConfig, skill: PrimarySkillType): Long? = skillSet?.invokeWithArguments(config, skill) as Long?
+
+        fun xpPerk(player: Player, skill: PrimarySkillType): Double? = xpPerk?.invokeWithArguments(player, skill) as Double?
     }
 
     private val Gated = GatedMembers()
 
-    /** Private fields mcMMO has no getter for; LinkageTest checks them in every release linked against. */
+    /** Private fields mcMMO has no getter for, from [FIELDS]; LinkageTest checks them in every release linked against. */
     internal object Reflection {
-        private fun field(owner: Class<*>, name: String): Field? = try {
-            owner.getDeclaredField(name).apply { isAccessible = true }
-        } catch (_: ReflectiveOperationException) {
-            null
-        } catch (_: RuntimeException) {
-            null
-        }
-
-        val disabledBars: Field? = field(ExperienceBarManager::class.java, "disabledBars")
-        val originalXpRate: Field? = field(XprateCommand::class.java, "ORIGINAL_XP_RATE")
+        val disabledBars: Field? = field(DISABLED_BARS)
+        val originalXpRate: Field? = field(ORIGINAL_XP_RATE)
     }
-
-    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** [fallback] if a change in mcMMO broke [read], logged once per [what]. */
     private fun <T> optional(what: String, fallback: T, read: () -> T): T = try {
@@ -359,15 +352,58 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         fallback
     }
 
+    /** A method or field by its class file name and descriptor, as LinkageTest reads them. */
+    internal data class Member(val owner: String, val name: String, val descriptor: String = "", val static: Boolean = false) {
+        override fun toString() = "$owner.$name$descriptor"
+    }
+
     companion object {
         /** handleCooldownPerks works in whole seconds: 12 divides by 2, 3 and 4 alike. */
         private const val COOLDOWN_PROBE = 12
 
-        /** What the gated handles need; LinkageTest checks each exists from mcMMO 2.3.000. */
-        val GATED_MEMBERS = listOf(
-            "com/gmail/nossr50/datatypes/player/McMMOPlayer.useLevelUpSounds()Z",
-            "com/gmail/nossr50/config/experience/ExperienceConfig.getExperienceGainsMultiplier(Lcom/gmail/nossr50/datatypes/skills/PrimarySkillType;)D",
-            "com/gmail/nossr50/config/experience/ExperienceConfig.getExperienceGainsGlobalMultiplierSetMillis()J",
-        )
+        private const val EXPERIENCE = "com/gmail/nossr50/config/experience/ExperienceConfig"
+        private const val SKILL = "Lcom/gmail/nossr50/datatypes/skills/PrimarySkillType;"
+
+        internal val LEVEL_UP_SOUNDS = Member("com/gmail/nossr50/datatypes/player/McMMOPlayer", "useLevelUpSounds", "()Z")
+        internal val SKILL_RATE = Member(EXPERIENCE, "getExperienceGainsMultiplier", "($SKILL)D")
+        internal val GLOBAL_RATE_SET = Member(EXPERIENCE, "getExperienceGainsGlobalMultiplierSetMillis", "()J")
+        internal val SKILL_RATE_SET = Member(EXPERIENCE, "getExperienceGainsSkillMultiplierSetMillis", "($SKILL)J")
+
+        /** The handles behind `from23`: each there from mcMMO 2.3.000. */
+        internal val GATED_MEMBERS = listOf(LEVEL_UP_SOUNDS, SKILL_RATE, GLOBAL_RATE_SET, SKILL_RATE_SET)
+
+        /** PerksUtils.getXpPerkMultiplier: on mcMMO's master, in no release up to 2.3.002. */
+        internal val XP_PERK = Member("com/gmail/nossr50/util/skills/PerksUtils", "getXpPerkMultiplier", "(Lorg/bukkit/entity/Player;${SKILL})D", static = true)
+
+        internal val DISABLED_BARS = Member("com/gmail/nossr50/util/experience/ExperienceBarManager", "disabledBars")
+        internal val ORIGINAL_XP_RATE = Member("com/gmail/nossr50/commands/XprateCommand", "ORIGINAL_XP_RATE")
+        internal val FIELDS = listOf(DISABLED_BARS, ORIGINAL_XP_RATE)
+
+        private fun owner(member: Member, loader: ClassLoader): Class<*> = Class.forName(member.owner.replace('/', '.'), false, loader)
+
+        /** The handle for [member] as [loader] has it, null where it is missing. */
+        internal fun lookup(member: Member, loader: ClassLoader = McmmoExtras::class.java.classLoader): MethodHandle? = try {
+            val owner = owner(member, loader)
+            val type = MethodType.fromMethodDescriptorString(member.descriptor, loader)
+            val lookup = MethodHandles.publicLookup()
+            if (member.static) lookup.findStatic(owner, member.name, type) else lookup.findVirtual(owner, member.name, type)
+        } catch (_: ReflectiveOperationException) {
+            null
+        } catch (_: LinkageError) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+
+        /** The private field [member] names, made readable; null where it is missing. */
+        internal fun field(member: Member, loader: ClassLoader = McmmoExtras::class.java.classLoader): Field? = try {
+            owner(member, loader).getDeclaredField(member.name).apply { isAccessible = true }
+        } catch (_: ReflectiveOperationException) {
+            null
+        } catch (_: LinkageError) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 }

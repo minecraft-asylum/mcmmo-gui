@@ -115,11 +115,17 @@ class TextTest {
         assertEquals("×1,5", Format.rate(1.5))
         assertEquals("×2", Format.rate(2.0))
         assertEquals("×1,1", Format.rate(1.1000000238418579))
-        assertEquals("1 h 20 min", Format.duration(80 * 60_000L))
-        assertEquals("5 min", Format.duration(5 * 60_000L + 59_000))
-        assertEquals("2 h", Format.duration(120 * 60_000L))
-        assertEquals("2 d 3 h", Format.duration((51 * 60 + 7) * 60_000L))
+        // The units are the locale's
+        assertEquals("1 Std. 20 Min.", Format.duration(80 * 60_000L))
+        assertEquals("5 Min.", Format.duration(5 * 60_000L + 59_000))
+        assertEquals("2 Std.", Format.duration(120 * 60_000L))
+        assertEquals("2 Tg. 3 Std.", Format.duration((51 * 60 + 7) * 60_000L))
+        assertEquals("3 Tg.", Format.duration(72 * 60 * 60_000L))
+        assertEquals("50 %", Format.wholePercent(50))
         Texts.current = Texts.load(java.util.Locale.US)
         assertEquals("×1.5", Format.rate(1.5))
+        assertEquals("1 h 20 min", Format.duration(80 * 60_000L))
+        assertEquals("2 d 3 h", Format.duration((51 * 60 + 7) * 60_000L))
+        assertEquals("1,234 d", Format.duration(1234L * 24 * 60 * 60_000L))
     }
 }

@@ -207,13 +207,17 @@ data class TreasureItem(
     val chance: Double? = null,
 )
 
-/** A rarity (Fishing), or what the items come from: a mob (Shake), blocks (Archaeology), plants (Hylian Luck). */
+/**
+ * A rarity (Fishing), or what the items come from: a mob (Shake), blocks (Archaeology), plants (Hylian Luck). Where
+ * several blocks give the same, [name] is one of them and [others] the rest, which only the row's own list names.
+ */
 data class TreasureRow(
     val name: net.kyori.adventure.text.Component,
     val color: net.kyori.adventure.text.format.TextColor? = null,
     // Fishing: the rarity's share of catches, split evenly among its items
     val rate: Double? = null,
     val items: List<TreasureItem>,
+    val others: List<net.kyori.adventure.text.Component> = emptyList(),
 )
 
 /**
@@ -273,13 +277,15 @@ sealed interface Action {
 
 /**
  * XP boosts as they stand for the viewer. [rates]: each non-child skill's /xprate rate (by skill name, in the
- * menu's order); an event is any rate other than [normal], the rate the server started with. [perks]: each skill's
+ * menu's order); any rate other than [normal], the rate the server started with, is a boost, and an XP event while
+ * mcMMO has one [announced] (`/xprate <rate> false` changes a rate without one). [perks]: each skill's
  * XP perk, 1.0 for none. [since]: how long the event has run (mcMMO 2.3.000+). [luck]: the skills the Lucky perk
  * covers. [cooldown]: percent shorter; [endurance]: seconds longer.
  */
 data class Boosts(
     val rates: Map<String, Double> = emptyMap(),
     val normal: Double = 1.0,
+    val announced: Boolean = true,
     val since: Long? = null,
     val perks: Map<String, Double> = emptyMap(),
     val luck: List<String> = emptyList(),
@@ -300,7 +306,7 @@ data class Boosts(
         val rate = rates[skill]?.takeIf { it != normal }
         val perk = perks[skill]?.takeIf { it != 1.0 }
         if (rate == null && perk == null) return null
-        return SkillBoost(rate, perk, (rate ?: normal) * (perk ?: 1.0), rate != null && rate < normal)
+        return SkillBoost(rate, perk, (rate ?: normal) * (perk ?: 1.0), rate != null && rate < normal, announced)
     }
 }
 
@@ -311,5 +317,8 @@ data class PerkNames(
     val activation: String = "Endurance",
 )
 
-/** [event]: the /xprate rate, where it differs from normal; [perk]: the XP perk; [total]: what the XP line says. */
-data class SkillBoost(val event: Double?, val perk: Double?, val total: Double, val belowNormal: Boolean = false)
+/**
+ * [event]: the /xprate rate, where it differs from normal; [perk]: the XP perk; [total]: what the XP line says.
+ * [announced]: the rate is an XP event mcMMO announced, not a quiet change.
+ */
+data class SkillBoost(val event: Double?, val perk: Double?, val total: Double, val belowNormal: Boolean = false, val announced: Boolean = true)
