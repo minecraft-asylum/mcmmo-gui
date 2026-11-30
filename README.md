@@ -24,7 +24,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 
 **Video:** [mcMMO GUI in one minute](https://youtu.be/CU2kazK-keU) (YouTube)
 
-**Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.2.040+. (Icons and player heads from Minecraft 1.21.9.) On mcMMO 2.2, other players' skills follow 2.3's `/inspect` rules: offline and vanished players need `mcmmo.commands.inspect.far`.
+**Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.2.040+. (Icons and player heads from Minecraft 1.21.9.)
 
 **Installation:** put the jar into `plugins/` and restart.
 
