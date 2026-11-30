@@ -446,7 +446,7 @@ class ExtrasTest {
         assertEquals(1, screen.body.size)
         assertEquals(line, body(screen))
         assertEquals(listOf(Extras.DONE), colours(screen.body.single().text))
-        assertEquals("✔ Superfähigkeiten sind aus, bis du dich ausloggst.", Extras.feedback(Action.Abilities, all.copy(abilities = false)))
+        assertEquals("✔ Superfähigkeiten sind aus.", Extras.feedback(Action.Abilities, all.copy(abilities = false)))
         assertEquals("✔ XP-Leisten sind aus.", Extras.feedback(Action.XpBars(on = false), all.copy(xpBars = false)))
         // Without mcMMO's hourly tips, no reminder
         assertEquals("✔ Skill-Nachrichten sind aus.", Extras.feedback(Action.Notifications, now.copy(reminder = false)))
