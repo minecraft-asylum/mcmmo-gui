@@ -112,11 +112,11 @@ class LinkageTest {
 
     /** [classes]: classes named alone (casts, `is`, `::class`) too, not only those whose members are used. */
     private fun missing(
-        set: String, api: String, packages: List<String>, classes: Boolean = false, allowed: (Ref) -> Boolean = { false },
-    ): List<String> = missing(set, api(api), packages, classes, allowed)
+        set: String, api: String, packages: List<String>, allowed: (Ref) -> Boolean = { false }, classes: Boolean = false,
+    ): List<String> = missing(set, api(api), packages, allowed, classes)
 
     private fun missing(
-        set: String, loader: ClassLoader, packages: List<String>, classes: Boolean = false, allowed: (Ref) -> Boolean = { false },
+        set: String, loader: ClassLoader, packages: List<String>, allowed: (Ref) -> Boolean = { false }, classes: Boolean = false,
     ): List<String> {
         val refs = classes(set).flatMap(::refs).distinct()
             .filter { ref -> (classes || ref.kind != 'C') && packages.any { ref.owner.startsWith(it) } }
