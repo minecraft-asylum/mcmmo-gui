@@ -10,6 +10,7 @@ import de.devsylum.mcmmogui.text.Texts
 import de.devsylum.mcmmogui.update.UpdateChecker
 import org.bstats.bukkit.Metrics
 import org.bstats.charts.SimplePie
+import org.bukkit.plugin.PluginManager
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 import java.time.Duration
@@ -27,6 +28,12 @@ class McmmoGuiPlugin : JavaPlugin() {
         private set
 
     override fun onEnable() {
+        // Before anything touches mcMMO's classes: they can no longer be loaded once it is off
+        if (!mcmmoRunning(server.pluginManager)) {
+            logger.severe("mcMMO is not running (see its errors above), and mcMMO GUI needs it. Disabling.")
+            server.pluginManager.disablePlugin(this)
+            return
+        }
         platform = Platform.detect(logger) ?: run {
             logger.severe("This server has no dialogs: mcMMO GUI needs Paper 1.21.7+ or Spigot 1.21.6+. Disabling.")
             server.pluginManager.disablePlugin(this)
@@ -105,6 +112,9 @@ class McmmoGuiPlugin : JavaPlugin() {
         const val UPDATES_CHECK = "updates.check"
         const val UPDATES_AUTO = "updates.auto-update"
         const val UPDATES_DELAY = "updates.auto-update-delay"
+
+        /** mcMMO turns itself off when its own start fails, and Bukkit still enables the plugins that depend on it. */
+        fun mcmmoRunning(plugins: PluginManager): Boolean = plugins.getPlugin("mcMMO")?.isEnabled == true
     }
 }
 

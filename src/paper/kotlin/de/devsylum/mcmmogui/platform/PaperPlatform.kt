@@ -10,6 +10,7 @@ import io.papermc.paper.registry.data.dialog.DialogBase
 import io.papermc.paper.registry.data.dialog.action.DialogAction
 import io.papermc.paper.registry.data.dialog.body.DialogBody
 import io.papermc.paper.registry.data.dialog.type.DialogType
+import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -27,7 +28,10 @@ class PaperPlatform : Platform {
 
     override fun show(player: Player, screen: Screen) = player.showDialog(dialog(screen))
 
-    override fun closeDialog(player: Player) = player.closeDialog()
+    /** Paper 1.21.7's Adventure 4.23 has no closeDialog; there SkillMenu.close's closeInventory closes the dialog alone. */
+    override fun closeDialog(player: Player) {
+        if (CAN_CLOSE_DIALOG) player.closeDialog()
+    }
 
     override fun send(sender: CommandSender, message: Component) = sender.sendMessage(message)
 
@@ -63,4 +67,16 @@ class PaperPlatform : Platform {
     // and a button without action would leave the client waiting for an answer that never comes
     private fun button(button: Button): ActionButton =
         ActionButton.create(button.label, button.tooltip, button.width, DialogAction.customClick(button.key, null))
+
+    companion object {
+        /** Asked of Paper's own Adventure: Audience.closeDialog is 4.24+ (Paper 1.21.8). */
+        private val CAN_CLOSE_DIALOG: Boolean = try {
+            Audience::class.java.getMethod("closeDialog")
+            true
+        } catch (_: ReflectiveOperationException) {
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+    }
 }
