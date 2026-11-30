@@ -108,9 +108,12 @@ class McmmoGuiPlugin : JavaPlugin() {
     }
 }
 
-/** 2.3.000 has the /inspect rules Peek follows. */
+/**
+ * From 2.2.040 on, everything mcMMO GUI calls in mcMMO is there (LinkageTest): leaderboard rows got their accessors in
+ * 2.2.040. Peek follows 2.3's /inspect, which is stricter than 2.2's.
+ */
 object McmmoVersion {
-    const val MINIMUM = "2.3.000"
+    const val MINIMUM = "2.2.040"
 
     fun supported(version: String): Boolean {
         val numbers = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(version)?.groupValues?.drop(1)?.map { it.toInt() } ?: return true

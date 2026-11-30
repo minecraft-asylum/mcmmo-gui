@@ -62,6 +62,9 @@ val linkAdventure52: Configuration by configurations.creating
 val linkPaperMin: Configuration by configurations.creating
 val linkPaperMax: Configuration by configurations.creating
 val linkSpigotMax: Configuration by configurations.creating
+// The oldest mcMMO supported, the last 2.2 and the one compiled against
+val mcmmoLinked = listOf("2.2.040", "2.2.054", libs.versions.mcmmo.get())
+val linkMcmmo = mcmmoLinked.associateWith { configurations.create("linkMcmmo" + it.replace(".", "_")) }
 val shade: Configuration by configurations.creating { isTransitive = true }
 
 dependencies {
@@ -91,6 +94,11 @@ dependencies {
     linkPaperMin(libs.paper.api)
     linkPaperMax("io.papermc.paper:paper-api:26.3.build.264-stable")
     linkSpigotMax("org.spigotmc:spigot-api:26.3-R0.1-SNAPSHOT")
+    for ((version, link) in linkMcmmo) {
+        link("com.gmail.nossr50.mcMMO:mcMMO:$version") { isTransitive = false }
+        // What mcMMO's classes extend and take
+        link(libs.spigot.api)
+    }
 }
 
 configurations {
@@ -130,11 +138,12 @@ tasks.test {
         "paperMin" to linkPaperMin,
         "paperMax" to linkPaperMax,
         "spigotMax" to linkSpigotMax,
-    )
+    ) + linkMcmmo.mapKeys { (version, _) -> "mcmmo$version" }
     inputs.files(linkage.values)
     doFirst {
         dirs.forEach { (name, files) -> systemProperty("linkage.classes.$name", files.asPath) }
         linkage.forEach { (name, files) -> systemProperty("linkage.api.$name", files.asPath) }
+        systemProperty("linkage.mcmmo.compiled", libs.versions.mcmmo.get())
     }
 }
 

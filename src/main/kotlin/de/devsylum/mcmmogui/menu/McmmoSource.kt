@@ -2,6 +2,7 @@ package de.devsylum.mcmmogui.menu
 
 import com.gmail.nossr50.commands.skills.SkillCommand
 import com.gmail.nossr50.api.ExperienceAPI
+import com.gmail.nossr50.config.experience.ExperienceConfig
 import com.gmail.nossr50.datatypes.player.McMMOPlayer
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
@@ -84,7 +85,7 @@ class McmmoSource(private val logger: Logger) {
             icon = icons.of(skill),
             level = level,
             xp = if (child) 0 else profile.getSkillXpLevel(skill),
-            xpToNext = if (child || (cap in 1..level)) 0 else profile.getXpToLevel(skill),
+            xpToNext = if (child || (cap in 1..level)) 0 else xpToNext(subject, skill),
             child = child,
             parents = if (child) tools.getChildSkillParents(skill).map { name(it) to profile.getSkillLevel(it) } else emptyList(),
             xpGain = text(if (child) "Commands.XPGain.Child" else "Commands.XPGain." + capitalized(skill)),
@@ -93,11 +94,31 @@ class McmmoSource(private val logger: Logger) {
         )
     }
 
-    fun name(skill: PrimarySkillType): String = Legacy.strip(tools.getLocalizedSkillName(skill))
+    /**
+     * With the cumulative curve, mcMMO counts XP against the power level. Before 2.3.000 it asks the online player for
+     * it and throws for anyone who isn't; 2.3 sums the profile's levels then, as here.
+     */
+    private fun xpToNext(subject: Subject, skill: PrimarySkillType): Int {
+        val config = ExperienceConfig.getInstance()
+        if (!config.cumulativeCurveEnabled || UserManager.getOfflinePlayer(subject.name) != null) return subject.profile.getXpToLevel(skill)
+        val power = SkillTools.NON_CHILD_SKILLS.sumOf { subject.profile.getSkillLevel(it) }
+        return mcMMO.getFormulaManager().getXPtoNextLevel(power, config.formulaType)
+    }
 
-    /** As /mctop reads a skill: English, the locale's name, or the enum name. */
-    fun match(name: String): PrimarySkillType? =
-        PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name)
+    /**
+     * As mcMMO 2.3's SkillTools.getLocalizedSkillName reads it. Before 2.3.000 that returned the chat headers' name,
+     * in capitals in most locales (MINING).
+     */
+    fun name(skill: PrimarySkillType): String =
+        SkillNames.shown(capitalized(skill)) { LocaleLoader.getString(it) } ?: Legacy.strip(tools.getLocalizedSkillName(skill))
+
+    /**
+     * As /mctop reads a skill (SkillTools.matchSkill), and by the name the menu shows. Not matchSkill itself: before
+     * 2.3.000 it warns in the console for every name that is no skill, as in each `/skills <player>`.
+     */
+    fun match(typed: String): PrimarySkillType? = SkillNames.match(typed, PrimarySkillType.entries, { it.name }) { skill ->
+        listOf(LocaleLoader.getString(capitalized(skill) + SkillNames.HEADER), name(skill))
+    }
 
     fun page(subject: Subject, skill: PrimarySkillType, ranks: Map<PrimarySkillType?, Int>?, player: String? = null): SkillPage =
         SkillPage(
@@ -307,7 +328,7 @@ class McmmoSource(private val logger: Logger) {
     fun ownValue(mmo: McMMOPlayer, skill: PrimarySkillType?): Int = if (skill == null) mmo.powerLevel else mmo.getSkillLevel(skill)
 
     private fun hasCommand(skill: PrimarySkillType): Boolean {
-        // mcMMO 2.3 runs a Spears command on 1.21.6–1.21.10 too, where no spear exists to level it with
+        // mcMMO 2.3 and 2.2.046–2.2.048 run a Spears command on 1.21.6–1.21.10 too, where no spear exists to level it with
         if (skill.name == "SPEARS" && org.bukkit.Material.getMaterial("IRON_SPEAR") == null) return false
         return mcMMO.p.getCommand(skill.toString().lowercase(Locale.ENGLISH))?.executor != null
     }
@@ -352,6 +373,21 @@ class McmmoSource(private val logger: Logger) {
 
         private val COLLATOR: Collator get() = Collator.getInstance(Texts.current.locale)
     }
+}
+
+/** How mcMMO's locale names a skill, `Mining` as its locale keys write it. */
+object SkillNames {
+    const val SHOWN = "Overhaul.Name."
+    const val HEADER = ".SkillName"
+
+    /** Null when the locale has no such key. */
+    fun shown(skill: String, locale: (String) -> String): String? =
+        locale(SHOWN + skill).takeUnless(Legacy::missing)?.let(Legacy::strip)
+
+    /** By the enum name first; then by the locale's names, colour codes and case aside. */
+    fun <T> match(typed: String, skills: List<T>, id: (T) -> String, names: (T) -> List<String>): T? =
+        skills.firstOrNull { id(it).equals(typed, ignoreCase = true) }
+            ?: skills.firstOrNull { skill -> names(skill).any { !Legacy.missing(it) && Legacy.strip(it).trim().equals(typed, ignoreCase = true) } }
 }
 
 /** mcMMO's documented permission nodes, stable where its Permissions class's methods are not. */
