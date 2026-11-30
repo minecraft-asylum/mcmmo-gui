@@ -126,9 +126,21 @@ class LinkageTest {
         assertEquals(emptyList(), missing("main", "spigotMax", bukkit))
     }
 
+    private val paperApis = listOf("io/papermc/", "org/bukkit/", "net/kyori/")
+
+    // Audience.closeDialog: Adventure 4.24+, kept off before by PaperPlatform.CAN_CLOSE_DIALOG
+    private val closeDialog: (Ref) -> Boolean = { it.name == "closeDialog" && it.descriptor == "()V" }
+
     @Test
-    fun `the Paper platform links against Paper 26_3`() =
-        assertEquals(emptyList(), missing("paper", "paperMax", listOf("io/papermc/", "org/bukkit/", "net/kyori/")))
+    fun `the Paper platform links against Paper 1_21_7 and its Adventure 4_23, closeDialog aside`() {
+        assertEquals(emptyList(), missing("paper", "paperMin", paperApis, closeDialog))
+        val audience = "net.kyori.adventure.audience.Audience"
+        assertTrue(Class.forName(audience, false, api("paperMin")).methods.none { it.name == "closeDialog" })
+        assertTrue(Class.forName(audience, false, api("paperMax")).methods.any { it.name == "closeDialog" })
+    }
+
+    @Test
+    fun `the Paper platform links against Paper 26_3`() = assertEquals(emptyList(), missing("paper", "paperMax", paperApis))
 
     @Test
     fun `the Spigot platform links against Spigot 26_3`() =
