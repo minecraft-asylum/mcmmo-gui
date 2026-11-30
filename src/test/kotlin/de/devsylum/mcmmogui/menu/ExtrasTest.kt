@@ -20,7 +20,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The treasure views, Your settings, the boost lines, and the lines and buttons that lead to them. German, as ScreensTest. */
+/** The treasure views, Settings, the boost lines, and the lines and buttons that lead to them. German, as ScreensTest. */
 class ExtrasTest {
 
     @kotlin.test.BeforeTest
@@ -390,7 +390,7 @@ class ExtrasTest {
         assertTrue(other.buttons.none { it.nav is Nav.Treasures })
     }
 
-    // ---------- Your settings ----------
+    // ---------- Settings ----------
 
     private val all = Switches(abilities = true, notifications = true, sound = true, xpBars = true, reminder = true)
 
@@ -398,7 +398,7 @@ class ExtrasTest {
     fun `settings - one button per switch with its state, each running mcMMO's command, then « Back`() {
         val self = Nav.Preferences(Nav.Overview)
         val screen = Extras.preferences(all.copy(notifications = false), bedrock = false, clicks, Nav.Overview)
-        assertEquals("Deine Einstellungen", plain(screen.title))
+        assertEquals("Einstellungen", plain(screen.title))
         assertEquals(
             listOf("Superfähigkeiten: An", "Skill-Nachrichten: Aus", "Level-up-Sound: An", "XP-Leisten: An", "« {gui.back}"),
             screen.buttons.map { plain(it.label) },
@@ -536,7 +536,7 @@ class ExtrasTest {
         val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5).copy(since = 5 * 60_000L)
         val screen = Screens.overview(Overview(3510, 36, skills, boosts = b, settings = true), words, bedrock = false, clicks)
         val text = plain(screen.body.single().text).split("\n")
-        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36 · Deine Einstellungen »", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
+        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36 · Einstellungen »", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
         val lines = screen.body.single().text.children()
         assertEquals(listOf<Nav>(Nav.Preferences(Nav.Overview)), lines.mapNotNull(::linkTarget))
         val event = lines.last()
@@ -584,7 +584,7 @@ class ExtrasTest {
     }
 
     @Test
-    fun `the overview on Bedrock - the event as plain text, Your settings the last button, no links`() {
+    fun `the overview on Bedrock - the event as plain text, Settings the last button, no links`() {
         val b = boosts(event = names.associateWith { 2.0 })
         val screen = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = true, clicks)
         assertEquals(Nav.Preferences(Nav.Overview), screen.buttons.last().nav)
@@ -636,12 +636,12 @@ class ExtrasTest {
     }
 
     @Test
-    fun `abilities off - a line under Abilities that links to Your settings, and in the tooltip`() {
+    fun `abilities off - a line under Abilities that links to Settings, and in the tooltip`() {
         val ability = Ability("Super-Brecher", "Schneller abbauen", 1, 1, 5, null)
         val page = SkillPage(mining.copy(abilitiesOff = true), listOf(ability), "Fähigkeiten", "S", emptyList(), null, 3)
         val screen = Screens.skill(page, words, bedrock = false, clicks)
         val block = screen.body[1].text
-        assertEquals("Fähigkeiten\nSuperfähigkeiten sind aus · Deine Einstellungen »\n✔ Super-Brecher", plain(block))
+        assertEquals("Fähigkeiten\nSuperfähigkeiten sind aus · Einstellungen »\n✔ Super-Brecher", plain(block))
         assertEquals(Nav.Preferences(Nav.Skill("MINING")), linkTarget(block))
         assertTrue(plain(Screens.skillTooltip(mining.copy(abilitiesOff = true), words)).contains("Superfähigkeiten sind aus"))
         assertFalse(plain(Screens.skill(page.copy(skill = mining), words, false, clicks).body[1].text).contains("aus"))

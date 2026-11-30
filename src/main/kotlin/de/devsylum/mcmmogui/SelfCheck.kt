@@ -80,7 +80,7 @@ class SelfCheck(private val source: McmmoSource, private val extras: McmmoExtras
     }
 
     /**
-     * The treasure views and Your settings from mcMMO's config as it stands, for a made-up viewer at levels
+     * The treasure views and Settings from mcMMO's config as it stands, for a made-up viewer at levels
      * that reach every treasure: each holds everything the server has on. The parts that read an online player's
      * permissions and switches are built from their models, with every switch and boost on.
      */

@@ -34,7 +34,7 @@ import java.util.logging.Logger
 import kotlin.math.roundToInt
 
 /**
- * McmmoSource's reads for the treasure views, Your settings and the boost lines. Main thread. mcMMO's public API has none of
+ * McmmoSource's reads for the treasure views, Settings and the boost lines. Main thread. mcMMO's public API has none of
  * it (no treasures, rates, perks or switches in com.gmail.nossr50.api), so these are mcMMO's internals, each read
  * the way mcMMO's own commands read it.
  */
@@ -242,7 +242,7 @@ class McmmoExtras(private val logger: Logger, mcmmoVersion: String, private val 
         Potions.translationKey(type.translationKey, key) to Potions.color(custom, effects)
     }
 
-    // ---------- Your settings ----------
+    // ---------- Settings ----------
 
     /**
      * Each switch hidden unless the player may run its command (as CommandRedirect decides "may run") and the server

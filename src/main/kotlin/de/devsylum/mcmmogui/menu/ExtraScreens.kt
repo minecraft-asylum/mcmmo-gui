@@ -21,7 +21,7 @@ import net.kyori.adventure.text.`object`.ObjectContents
 import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
 
 /**
- * The treasure views, Your settings and Boosts, and the lines that lead to them from the overview and the skill pages.
+ * The treasure views, Settings and Boosts, and the lines that lead to them from the overview and the skill pages.
  * Pure, like [Screens]; the plugin's locale words every sentence, mcMMO's names the things.
  */
 object Extras {
@@ -243,7 +243,7 @@ object Extras {
         if (boost.event == null) text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
         else text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
 
-    /** "Your settings »" under the power level; Bedrock gets a button instead. */
+    /** "Settings »" under the power level; Bedrock gets a button instead. */
     fun settingsLink(clicks: Clicks, back: Nav = Nav.Overview): Component =
         linkTo(text(PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), Nav.Preferences(back), clicks, settingsHint())
 
@@ -414,7 +414,7 @@ object Extras {
         return Screens.withBack(title(page, words, false, rowName(row).color(null)), listOf(Body(lines(lines), Screens.BODY_WIDTH)), emptyList(), 1, of, clicks)
     }
 
-    // ---------- Your settings ----------
+    // ---------- Settings ----------
 
     private class Switch(val name: String, val on: Boolean, val action: Action, val onText: Component, val offText: String, val bedrock: String)
 

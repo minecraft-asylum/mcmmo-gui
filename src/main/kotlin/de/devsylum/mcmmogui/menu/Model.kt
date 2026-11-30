@@ -36,7 +36,7 @@ data class Overview(
     val skills: List<SkillEntry>,
     val player: String? = null,
     val boosts: Boosts? = null,
-    // Whether "Your settings" has a switch to show
+    // Whether "Settings" has a switch to show
     val settings: Boolean = false,
 )
 

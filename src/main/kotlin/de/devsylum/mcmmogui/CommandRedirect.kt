@@ -70,7 +70,7 @@ class CommandRedirect(
     }
 
     /**
-     * `/mmoxpbar` opens Your settings only where its XP-bar switch is shown (Experience_Bars on, the bars' state
+     * `/mmoxpbar` opens Settings only where its XP-bar switch is shown (Experience_Bars on, the bars' state
      * readable), else mcMMO answers it.
      */
     private fun mayRun(player: Player, name: String): Boolean = source.mayRun(player, name) && when (name) {

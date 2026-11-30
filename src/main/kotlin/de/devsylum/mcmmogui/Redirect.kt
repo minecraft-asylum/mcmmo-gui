@@ -29,7 +29,7 @@ object Redirect {
      * (`/bergbau ?` → `/mining ?`). [command]: mcMMO's plugin.yml name the server runs for a label, aliases and
      * namespaces resolved; null for no command of mcMMO's. [mayRun] is not asked for `/inspect`, which Peek decides.
      * [others]: who `/mcrank <name>` means, null where mcMMO would refuse it. [from23]: mcMMO 2.3.000 or newer, where
-     * bare `/mmoxpbar` opens Your settings; before, mcMMO keeps it. Null leaves the line to the server.
+     * bare `/mmoxpbar` opens Settings; before, mcMMO keeps it. Null leaves the line to the server.
      */
     fun forMessage(
         message: String,

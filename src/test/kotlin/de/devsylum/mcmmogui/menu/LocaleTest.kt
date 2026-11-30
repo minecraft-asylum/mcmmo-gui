@@ -128,12 +128,12 @@ class LocaleTest {
     }
 
     /**
-     * Your settings keeps its height: the status line is one line, the note as each green line that replaces it, in every
+     * Settings keeps its height: the status line is one line, the note as each green line that replaces it, in every
      * bundled language (with the hourly reminder where it is added). Each switch's label fits its 150 px button,
      * whichever its state.
      */
     @Test
-    fun `Your settings - every label fits its button, the note and every green line one body line`() {
+    fun `Settings - every label fits its button, the note and every green line one body line`() {
         val on = Switches(abilities = true, notifications = true, sound = true, xpBars = true, reminder = true)
         val off = Switches(abilities = false, notifications = false, sound = false, xpBars = false, reminder = true)
         val actions = listOf(Action.Abilities, Action.Notifications, Action.LevelUpSound, Action.XpBars(on = true))

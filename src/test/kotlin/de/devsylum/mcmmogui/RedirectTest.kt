@@ -270,7 +270,7 @@ class RedirectTest {
     }
 
     @Test
-    fun `bare mmoxpbar opens Your settings from mcMMO 2_3_000 on, every xprate stays with mcMMO`() {
+    fun `bare mmoxpbar opens Settings from mcMMO 2_3_000 on, every xprate stays with mcMMO`() {
         for (line in listOf("/xprate", "/xprate show", "/XPRATE SHOW", "/mcxprate", "/mcmmo:xprate show")) assertNull(open(line), line)
         for (line in listOf("/mmoxpbar", "/xpbarsettings", "/mcmmo:mmoxpbar")) assertEquals(Nav.Preferences(Nav.Overview), open(line), line)
     }

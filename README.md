@@ -45,7 +45,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | Option | Default | |
 |---|---|---|
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
-| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …) open the menus; from mcMMO 2.3.000 also `/mmoxpbar` (Your settings), alone, without arguments. `false`: they answer in chat, and only `/skills` opens the menus. |
+| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …) open the menus; from mcMMO 2.3.000 also `/mmoxpbar` (Settings), alone, without arguments. `false`: they answer in chat, and only `/skills` opens the menus. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
 | `updates.check` | `true` | Checks Modrinth for new versions and tells operators on join. |
 | `updates.auto-update` | `false` | Downloads new releases of the same major version automatically, installed at the next restart. |

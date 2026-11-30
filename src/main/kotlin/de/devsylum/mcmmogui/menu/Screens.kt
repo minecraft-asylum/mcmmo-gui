@@ -160,7 +160,7 @@ object Screens {
         val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
         val settings = overview.settings && of == null
         val link = if (settings && !bedrock) Extras.settingsLink(clicks) else null
-        // "Power Level 3,510 · Rank #36 · Your settings »" where the line holds it; else the link on the next line
+        // "Power Level 3,510 · Rank #36 · Settings »" where the line holds it; else the link on the next line
         val powerText = powerLevel(overview.power) + (overview.powerRank?.let { SEPARATOR + place(it) } ?: "")
         val together = link?.takeIf { Extras.fitsOneLine(powerText + SEPARATOR + Extras.PREFERENCES + MORE) }
         val first = if (together != null) Component.textOfChildren(power, text(SEPARATOR, SOFT), together) else power
