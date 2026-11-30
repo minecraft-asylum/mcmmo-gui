@@ -14,6 +14,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 
 - **Your skills at a glance.** A quick overview of all your skills and their levels.
 - **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, and your next goals.
+- **XP events and perks.** Running XP events and your own XP perks, on the overview and on each skill's page.
 - **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
 - **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
 - **A single command.** Remember just one command: `/skills`.
@@ -36,6 +37,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills` – opens the skill overview
 - `/skills [skill]` – opens a skill's details page
 - `/skills top [skill]` – opens a leaderboard
+- `/skills settings` – opens your mcMMO settings. Unlike in mcMMO, they are kept when you log out.
 - `/skills inspect [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
@@ -46,7 +48,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | Option | Default | |
 |---|---|---|
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
-| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …) open the menus. `false`: they work as in mcMMO. |
+| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, …) open the menus. `false`: they work as in mcMMO. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
 | `updates.check` | `true` | Checks Modrinth for new versions and tells operators on join. |
 | `updates.auto-update` | `false` | Downloads new releases of the same major version automatically, installed at the next restart. |

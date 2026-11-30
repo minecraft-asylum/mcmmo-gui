@@ -11,7 +11,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 
 - **Your skills at a glance.** A quick overview of all your skills and their levels.
 - **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, and your next goals.
-- **XP events and perks where they apply.** A running XP event on the overview, since when and for which skills in its hover; on each skill's page what it gains right now, and your Luck, Fast Recovery and Endurance perks next to what they change.
+- **XP events and perks.** Running XP events and your own XP perks, on the overview and on each skill's page.
 - **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
 - **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
 - **A single command.** Remember just one command: `/skills`.
