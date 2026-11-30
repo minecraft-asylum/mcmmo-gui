@@ -4,7 +4,9 @@ import java.io.DataInputStream
 import java.io.File
 import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.net.URLClassLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -137,6 +139,32 @@ class LinkageTest {
         val audience = "net.kyori.adventure.audience.Audience"
         assertTrue(Class.forName(audience, false, api("paperMin")).methods.none { it.name == "closeDialog" })
         assertTrue(Class.forName(audience, false, api("paperMax")).methods.any { it.name == "closeDialog" })
+        // Allowed only where the guard is
+        assertEquals(listOf("PaperPlatform.class"), classes("paper").filter { file -> refs(file).any(closeDialog) }.map { it.name })
+    }
+
+    /** The calls PaperPlatform.closeDialog makes on a Player, with the Paper platform loaded against [api]. */
+    private fun closeDialogCalls(api: String): List<String> {
+        val own = listOf("paper", "main").flatMap { System.getProperty("linkage.classes.$it").split(File.pathSeparator) }
+            .map { File(it).toURI().toURL() }
+        val kotlin = Unit::class.java.protectionDomain.codeSource.location
+        val loader = URLClassLoader((own + kotlin + api(api).urLs).toTypedArray(), ClassLoader.getPlatformClassLoader())
+        val playerType = Class.forName("org.bukkit.entity.Player", false, loader)
+        val calls = ArrayList<String>()
+        val player = Proxy.newProxyInstance(loader, arrayOf(playerType)) { _, method, _ -> calls += method.name; null }
+        val platform = Class.forName("de.devsylum.mcmmogui.platform.PaperPlatform", true, loader)
+        try {
+            platform.getMethod("closeDialog", playerType).invoke(platform.getConstructor().newInstance(), player)
+        } catch (e: InvocationTargetException) {
+            throw AssertionError("closeDialog against $api", e.targetException)
+        }
+        return calls
+    }
+
+    @Test
+    fun `closing a dialog leaves Audience_closeDialog alone on Paper 1_21_7 and calls it on 26_3`() {
+        assertEquals(emptyList(), closeDialogCalls("paperMin"))
+        assertEquals(listOf("closeDialog"), closeDialogCalls("paperMax"))
     }
 
     @Test
