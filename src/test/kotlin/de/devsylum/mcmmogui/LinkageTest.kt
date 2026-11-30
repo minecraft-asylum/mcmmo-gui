@@ -9,6 +9,8 @@ import java.lang.reflect.Method
 import java.net.URLClassLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Every class file's references to the server APIs and mcMMO are looked up in the other supported versions. */
@@ -34,35 +36,83 @@ class LinkageTest {
             .filter { it.startsWith("linkage.api.mcmmo") }.associate { it.removePrefix("linkage.api.mcmmo") to System.getProperty(it) }
     }
 
-    private fun refs(file: File): List<Ref> = DataInputStream(file.inputStream().buffered()).use { input ->
-        input.readInt(); input.readUnsignedShort(); input.readUnsignedShort()
-        val count = input.readUnsignedShort()
-        val utf = arrayOfNulls<String>(count)
-        val classOf = IntArray(count)
+    /** A class file's constant pool, as far as these checks read it. */
+    private class Pool(input: DataInputStream, what: Any) {
+        val utf: Array<String?>
+        val classOf: IntArray
         val nameType = HashMap<Int, Pair<Int, Int>>()
         val members = ArrayList<Triple<Char, Int, Int>>()
         val classes = ArrayList<Int>()
-        var i = 1
-        while (i < count) {
-            when (input.readUnsignedByte()) {
-                1 -> utf[i] = input.readUTF()
-                3, 4 -> input.readInt()
-                5, 6 -> { input.readLong(); i++ }
-                7 -> { classOf[i] = input.readUnsignedShort(); classes += i }
-                8, 16, 19, 20 -> input.readUnsignedShort()
-                9 -> members += Triple('F', input.readUnsignedShort(), input.readUnsignedShort())
-                10, 11 -> members += Triple('M', input.readUnsignedShort(), input.readUnsignedShort())
-                12 -> nameType[i] = input.readUnsignedShort() to input.readUnsignedShort()
-                15 -> { input.readUnsignedByte(); input.readUnsignedShort() }
-                17, 18 -> input.readInt()
-                else -> error("unknown constant in $file")
+
+        init {
+            input.readInt(); input.readUnsignedShort(); input.readUnsignedShort()
+            val count = input.readUnsignedShort()
+            utf = arrayOfNulls(count)
+            classOf = IntArray(count)
+            var i = 1
+            while (i < count) {
+                when (input.readUnsignedByte()) {
+                    1 -> utf[i] = input.readUTF()
+                    3, 4 -> input.readInt()
+                    5, 6 -> { input.readLong(); i++ }
+                    7 -> { classOf[i] = input.readUnsignedShort(); classes += i }
+                    8, 16, 19, 20 -> input.readUnsignedShort()
+                    9 -> members += Triple('F', input.readUnsignedShort(), input.readUnsignedShort())
+                    10, 11 -> members += Triple('M', input.readUnsignedShort(), input.readUnsignedShort())
+                    12 -> nameType[i] = input.readUnsignedShort() to input.readUnsignedShort()
+                    15 -> { input.readUnsignedByte(); input.readUnsignedShort() }
+                    17, 18 -> input.readInt()
+                    else -> error("unknown constant in $what")
+                }
+                i++
             }
-            i++
         }
-        members.map { (kind, owner, nt) ->
-            val (name, type) = nameType.getValue(nt)
-            Ref(utf[classOf[owner]]!!, utf[name]!!, utf[type]!!, kind)
-        } + classes.map { Ref(utf[classOf[it]]!!.trimStart('[').removePrefix("L").removeSuffix(";"), "", "", 'C') }
+
+        fun className(index: Int): String = utf[classOf[index]]!!
+    }
+
+    private fun refs(file: File): List<Ref> = DataInputStream(file.inputStream().buffered()).use { input ->
+        val pool = Pool(input, file)
+        pool.members.map { (kind, owner, nt) ->
+            val (name, type) = pool.nameType.getValue(nt)
+            Ref(pool.className(owner), pool.utf[name]!!, pool.utf[type]!!, kind)
+        } + pool.classes.map { Ref(pool.className(it).trimStart('[').removePrefix("L").removeSuffix(";"), "", "", 'C') }
+    }
+
+    /** A class file's own fields and methods (name + descriptor), and what it extends and implements; null if [loader] has none. */
+    private fun declared(loader: ClassLoader, name: String): Pair<Set<String>, List<String>>? =
+        loader.getResourceAsStream("$name.class")?.let { stream ->
+            DataInputStream(stream.buffered()).use { input ->
+                val pool = Pool(input, name)
+                input.readUnsignedShort(); input.readUnsignedShort()
+                val superclass = input.readUnsignedShort()
+                val supers = (listOf(superclass).filter { it != 0 } + List(input.readUnsignedShort()) { input.readUnsignedShort() }).map(pool::className)
+                val members = HashSet<String>()
+                repeat(2) { // fields, then methods
+                    repeat(input.readUnsignedShort()) {
+                        input.readUnsignedShort()
+                        members += pool.utf[input.readUnsignedShort()]!! + pool.utf[input.readUnsignedShort()]!!
+                        repeat(input.readUnsignedShort()) { input.readUnsignedShort(); input.skipNBytes(input.readInt().toLong()) }
+                    }
+                }
+                members to supers
+            }
+        }
+
+    /** [ref] in its owner's class files and those it extends, read without loading any class. */
+    private fun declaredInFiles(loader: ClassLoader, ref: Ref): Boolean {
+        val seen = HashSet<String>()
+        val queue = ArrayDeque(listOf(ref.owner))
+        while (queue.isNotEmpty()) {
+            val next = queue.removeFirst()
+            if (!seen.add(next)) continue
+            val (members, supers) = declared(loader, next) ?: continue
+            if (ref.name + ref.descriptor in members) return true
+            // A constructor is the owner's own
+            if (ref.name == "<init>") return false
+            queue.addAll(supers)
+        }
+        return false
     }
 
     private fun descriptor(type: Class<*>): String = when {
@@ -105,6 +155,11 @@ class LinkageTest {
                     // Methods every interface gets from Object
                     Any::class.java.declaredMethods.any { it.name == ref.name && descriptor(it) == ref.descriptor }
             }
+        } catch (_: LinkageError) {
+            // Reflection loads every type a class's members name, so one that takes a type of a plugin this classpath
+            // lacks (mcMMO's WorldGuard hooks) throws for all of them: the class files still say what it declares
+            declaredInFiles(loader, ref) ||
+                (ref.kind == 'M' && Any::class.java.declaredMethods.any { it.name == ref.name && descriptor(it) == ref.descriptor })
         } catch (_: Throwable) {
             false
         }
@@ -159,6 +214,24 @@ class LinkageTest {
         assertEquals(setOf("2.2.040", "2.2.054"), releases.keys)
         for ((version, path) in releases) {
             assertEquals(emptyList(), missing("main", loader(path), listOf("com/gmail/nossr50/"), classes = true), "mcMMO $version")
+        }
+    }
+
+    /**
+     * mcMMO's WorldGuard hooks take WorldGuard's types, which this classpath lacks, so reflection can't list their
+     * members: they are looked up in the class files, and one a release lacks is still missing.
+     */
+    @Test
+    fun `members are found where reflection can't load a class's other types`() {
+        val owner = "com/gmail/nossr50/worldguard/WorldGuardManager"
+        for ((version, path) in mcmmo()) {
+            val loader = loader(path)
+            assertFailsWith<LinkageError>(version) { Class.forName(owner.replace('/', '.'), false, loader).declaredMethods }
+            assertTrue(resolves(loader, Ref(owner, "hasMainFlag", "(Lorg/bukkit/entity/Player;)Z", 'M')), version)
+            assertTrue(resolves(loader, Ref(owner, "getInstance", "()L$owner;", 'M')), version)
+            assertTrue(resolves(loader, Ref(owner, "hashCode", "()I", 'M')), version)
+            assertFalse(resolves(loader, Ref(owner, "hasMainFlag", "()Z", 'M')), version)
+            assertFalse(resolves(loader, Ref(owner, "<init>", "(I)V", 'M')), version)
         }
     }
 
