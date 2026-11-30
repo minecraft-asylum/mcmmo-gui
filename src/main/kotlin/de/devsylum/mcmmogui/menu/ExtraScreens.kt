@@ -245,9 +245,8 @@ object Extras {
 
     /** "Settings »" under the power level; Bedrock gets a button instead. */
     fun settingsLink(clicks: Clicks, back: Nav = Nav.Overview): Component =
-        linkTo(text(PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), Nav.Preferences(back), clicks, settingsHint())
+        linkTo(text(PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), Nav.Preferences(back), clicks, null)
 
-    private fun settingsHint(): Component = lines(listOf(header(PREFERENCES), text(t("menu.preferences.hint"))))
 
     /** Under Abilities, while abilities are off: mcMMO itself says nothing when a tool doesn't ready. */
     fun abilitiesOffLine(bedrock: Boolean, clicks: Clicks, back: Nav): Component {
@@ -499,7 +498,7 @@ object Extras {
         val self = Nav.Preferences(back)
         val list = switches(switches, blastMining)
         val status = when {
-            feedback == null -> text(t("menu.preferences.note"), SOFT)
+            feedback == null -> text(t("menu.preferences.note"), NamedTextColor.WHITE)
             refused -> text(feedback, Screens.UNAVAILABLE_HINT)
             else -> text(feedback, DONE)
         }
