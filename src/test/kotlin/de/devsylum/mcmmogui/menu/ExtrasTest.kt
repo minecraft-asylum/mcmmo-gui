@@ -492,10 +492,10 @@ class ExtrasTest {
 
     @Test
     fun `rates - one for every skill, or the others named and the rest as every other skill, normal ones unnamed`() {
-        assertEquals("×2 auf jeden Skill", Extras.rates(names.associateWith { 2.0 }, 1.0))
+        assertEquals("alle Skills ×2", Extras.rates(names.associateWith { 2.0 }, 1.0))
         assertEquals("×2", Extras.rates(names.associateWith { 2.0 }, 1.0, short = true))
         assertEquals("Bergbau ×3", Extras.rates(names.associateWith { if (it == "Bergbau") 3.0 else 1.0 }, 1.0))
-        assertEquals("Bergbau ×3 · ×2 auf jeden anderen Skill", Extras.rates(names.associateWith { if (it == "Bergbau") 3.0 else 2.0 }, 1.0))
+        assertEquals("Bergbau ×3 · alle anderen Skills ×2", Extras.rates(names.associateWith { if (it == "Bergbau") 3.0 else 2.0 }, 1.0))
         assertEquals("×1,5", Extras.rates(mapOf("Angeln" to 1.5), 1.0, short = true))
     }
 
@@ -531,13 +531,13 @@ class ExtrasTest {
         val quiet = boosts(event = names.associateWith { 2.0 }).copy(announced = false)
         assertTrue(quiet.event, "still a boost")
         val line = Extras.boostText(quiet)!!
-        assertEquals("XP-Rate: ×2 auf jeden Skill", plain(line))
+        assertEquals("XP-Rate: alle Skills ×2", plain(line))
         assertFalse(Screens.HIGHLIGHT in colours(line))
-        assertEquals("XP-Rate: ×2 auf jeden Skill, mit deinem Bonus ×3", plain(Extras.boostText(quiet.copy(perks = names.associateWith { 1.5 }))!!))
+        assertEquals("XP-Rate: alle Skills ×2, mit deinem Bonus ×3", plain(Extras.boostText(quiet.copy(perks = names.associateWith { 1.5 }))!!))
         val skill = quiet.copy(perks = names.associateWith { 1.5 }).of("Bergbau")!!
         assertFalse(skill.announced)
         val page = SkillPage(mining.copy(boost = skill), emptyList(), "F", "S", emptyList(), null, 3)
-        assertEquals("XP ×3 gerade jetzt · Server-Rate ×2, dein Bonus ×1,5", plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")[2])
+        assertEquals("XP jetzt ×3 · Server-Rate ×2, dein Bonus ×1,5", plain(Screens.skill(page, words, bedrock = false, clicks).body[0].text).split("\n")[2])
         // An announced one is gold, as before
         assertTrue(Screens.HIGHLIGHT in colours(Extras.boostText(quiet.copy(announced = true))!!))
         // The server's own normal is no boost
@@ -551,7 +551,7 @@ class ExtrasTest {
         val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5).copy(since = 5 * 60_000L)
         val screen = Screens.overview(Overview(3510, 36, skills, boosts = b, settings = true), words, bedrock = false, clicks)
         val text = plain(screen.body.single().text).split("\n")
-        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36", "★ XP-Event: ×2 auf jeden Skill, mit deinem Bonus ×3"), text)
+        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36", "★ XP-Event: alle Skills ×2, mit deinem Bonus ×3"), text)
         val lines = screen.body.single().text.children()
         assertTrue(lines.mapNotNull(::linkTarget).isEmpty())
         val event = lines.last()
@@ -607,7 +607,7 @@ class ExtrasTest {
         assertEquals(skills.size + 3, screen.buttons.size)
         assertNull(screen.exit)
         assertNull(linkTarget(screen.body.single().text))
-        assertEquals("Gesamtlevel 100\n★ XP-Event: ×2 auf jeden Skill", plain(screen.body.single().text))
+        assertEquals("Gesamtlevel 100\n★ XP-Event: alle Skills ×2", plain(screen.body.single().text))
         val none = Screens.overview(Overview(100, null, skills, boosts = boosts()), words, bedrock = true, clicks)
         assertTrue(none.buttons.none { it.nav is Nav.Preferences })
         assertEquals(Nav.Close, none.buttons.last().nav)
@@ -622,13 +622,13 @@ class ExtrasTest {
         for (bedrock in listOf(false, true)) {
             val screen = Screens.skill(page, words, bedrock, clicks)
             val lines = plain(screen.body[0].text).split("\n")
-            assertEquals("XP ×4,5 gerade jetzt · Event ×3, dein Bonus ×1,5", lines[2])
+            assertEquals("XP jetzt ×4,5 · Event ×3, dein Bonus ×1,5", lines[2])
             assertNull(linkTarget(screen.body[0].text))
             assertFalse(Screens.LINK in colours(screen.body[0].text))
             assertTrue(screen.buttons.none { plain(it.label).contains("Boost") })
         }
         // The overview's tooltip says the same, without the parts
-        assertTrue(plain(Screens.skillTooltip(entry, words)).contains("XP ×4,5 gerade jetzt"))
+        assertTrue(plain(Screens.skillTooltip(entry, words)).contains("XP jetzt ×4,5"))
         val perk = Screens.skill(page.copy(skill = mining.copy(boost = SkillBoost(null, 1.5, 1.5))), words, false, clicks)
         assertEquals("Deine XP: ×1,5", plain(perk.body[0].text).split("\n")[2])
     }
