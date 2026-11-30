@@ -3,7 +3,7 @@ package de.devsylum.mcmmogui
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
-import com.gmail.nossr50.util.skills.SkillTools
+import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nodes
 import de.devsylum.mcmmogui.menu.SkillMenu
@@ -35,7 +35,7 @@ class CommandRedirect(
             .firstOrNull { it.toString().lowercase(Locale.ENGLISH) == command }?.name
 
         override fun match(name: String): String? = source.match(name)?.name
-        override fun isChild(id: String): Boolean = SkillTools.isChildSkill(PrimarySkillType.valueOf(id))
+        override fun isChild(id: String): Boolean = McmmoSkills.isChild(PrimarySkillType.valueOf(id))
         override fun hasGuide(id: String): Boolean = source.guideSections(PrimarySkillType.valueOf(id)).isNotEmpty()
     }
 

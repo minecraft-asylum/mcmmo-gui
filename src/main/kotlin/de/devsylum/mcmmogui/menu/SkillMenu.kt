@@ -1,9 +1,7 @@
 package de.devsylum.mcmmogui.menu
 
-import com.gmail.nossr50.datatypes.player.McMMOPlayer
 import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
-import com.gmail.nossr50.util.skills.SkillTools
 import de.devsylum.mcmmogui.platform.Bedrock
 import de.devsylum.mcmmogui.platform.Platform
 import net.kyori.adventure.key.Key
@@ -80,8 +78,8 @@ class SkillMenu(
             }
             is Nav.Top -> {
                 val skill = target.id?.let { skill(it) ?: return open(player, Nav.Top(null, target.back)) }
-                if (skill != null && SkillTools.isChildSkill(skill)) return open(player, Nav.Skill(skill.name))
-                board(player, mmo, skill, target, bedrock, words)
+                if (skill != null && McmmoSkills.isChild(skill)) return open(player, Nav.Skill(skill.name))
+                board(player, skill, target, bedrock, words)
             }
             is Nav.Ranks -> {
                 // /mcrank's rules were asked when it was typed (CommandRedirect), the only way here
@@ -150,7 +148,7 @@ class SkillMenu(
         )
     }
 
-    private fun board(player: Player, mmo: McMMOPlayer, skill: PrimarySkillType?, target: Nav.Top, bedrock: Boolean, words: Words) {
+    private fun board(player: Player, skill: PrimarySkillType?, target: Nav.Top, bedrock: Boolean, words: Words) {
         val title = source.boardTitle(skill)
         val tabs = source.tabs()
         if (!source.mayRead(player, skill)) {
@@ -172,7 +170,7 @@ class SkillMenu(
             }
             withBoard(skill, page) { top ->
                 val board = Boards.of(
-                    skill?.name, title, top?.rows ?: emptyList(), player.name, source.ownValue(mmo, skill), own?.get(skill),
+                    skill?.name, title, top?.rows ?: emptyList(), player.name, source.ownValue(player, skill), own?.get(skill),
                     platform::cachedUuid, page, top?.hasNext ?: false, mark, markNotice,
                 )
                 show(player, target) { Screens.board(board, tabs, target.back, bedrock, it, if (top == null) Screens.NOT_LOADED else null) }
