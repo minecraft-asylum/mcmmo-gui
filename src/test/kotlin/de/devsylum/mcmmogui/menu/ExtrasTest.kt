@@ -547,28 +547,27 @@ class ExtrasTest {
     private val skills = names.mapIndexed { i, name -> SkillEntry("SKILL$i", name, "iron_pickaxe", 100, 10, 100) }
 
     @Test
-    fun `the overview - the power level alone on its line, the gold event line under it, no link but a hover`() {
+    fun `the overview - the gold event line above the power level, a hover but no link, Settings as the link under it`() {
         val b = boosts(event = names.associateWith { 2.0 }, perk = 1.5).copy(since = 5 * 60_000L)
         val screen = Screens.overview(Overview(3510, 36, skills, boosts = b, settings = true), words, bedrock = false, clicks)
         val text = plain(screen.body.single().text).split("\n")
-        assertEquals(listOf("Gesamtlevel 3.510 · Platz 36", "★ XP-Event: alle Skills ×2, mit deinem Bonus ×3"), text)
+        assertEquals(listOf("★ XP-Event: alle Skills ×2, mit deinem Bonus ×3", "Gesamtlevel 3.510 · Platz 36", Extras.PREFERENCES + Screens.MORE), text)
         val lines = screen.body.single().text.children()
-        assertTrue(lines.mapNotNull(::linkTarget).isEmpty())
-        val event = lines.last()
-        assertNull(event.clickEvent())
+        val event = lines.first()
+        assertNull(linkTarget(event))
         assertFalse(TextDecoration.UNDERLINED in decorations(event))
         assertTrue(plain(event.hoverEvent()!!.value() as Component).contains("Läuft seit 5 Min."))
         assertTrue(Screens.HIGHLIGHT in colours(event))
-        // Skills, the leaderboard, then Settings and Done as the last row of tiles
-        assertEquals(skills.size + 3, screen.buttons.size)
-        assertEquals(listOf(Nav.Preferences(Nav.Overview), Nav.Close), screen.buttons.takeLast(2).map { it.nav })
-        assertEquals(Extras.PREFERENCES + Screens.MORE, plain(screen.buttons[screen.buttons.size - 2].label))
+        assertEquals(Nav.Preferences(Nav.Overview), linkTarget(lines.last()))
+        // Skills and the leaderboard as tiles, Done in the footer
+        assertEquals(skills.size + 1, screen.buttons.size)
+        assertTrue(screen.buttons.none { it.nav is Nav.Preferences || it.nav == Nav.Close })
         assertTrue(screen.buttons.all { it.width == Screens.OVERVIEW_BUTTON_WIDTH })
-        assertNull(screen.exit)
+        assertEquals(Nav.Close, screen.exit!!.nav)
     }
 
     @Test
-    fun `the overview - Settings fits its 100 px tile in every bundled language, and Done is the only way out without a setting`() {
+    fun `the overview - Settings fits a 100 px tile in every bundled language, and no link without a setting`() {
         for (name in Texts.BUNDLED) {
             Texts.current = Texts.load(Texts.parse(name))
             val label = Extras.PREFERENCES + Screens.MORE
@@ -576,17 +575,17 @@ class ExtrasTest {
         }
         val none = Screens.overview(Overview(1_234_567, 1_234, skills, settings = false), words, bedrock = false, clicks)
         assertTrue(none.buttons.none { it.nav is Nav.Preferences })
-        assertEquals(Nav.Close, none.buttons.last().nav)
-        assertNull(none.exit)
+        assertNull(linkTarget(none.body.single().text))
+        assertEquals(Nav.Close, none.exit!!.nav)
     }
 
     @Test
-    fun `the overview - a perk alone is a soft line, no gold, no link, and nothing at all without a boost`() {
+    fun `the overview - a perk alone is a soft line above the power level, no gold, no link, and nothing at all without a boost`() {
         val perk = Screens.overview(Overview(100, null, skills, boosts = boosts(perk = 1.5)), words, bedrock = false, clicks)
-        assertEquals("Gesamtlevel 100\nDeine XP: ×1,5", plain(perk.body.single().text))
+        assertEquals("Deine XP: ×1,5\nGesamtlevel 100", plain(perk.body.single().text))
         assertFalse(Screens.HIGHLIGHT in colours(perk.body.single().text))
         assertNull(linkTarget(perk.body.single().text))
-        assertNotNull(perk.body.single().text.children().last().hoverEvent())
+        assertNotNull(perk.body.single().text.children().first().hoverEvent())
         assertEquals("Gesamtlevel 100", plain(Screens.overview(Overview(100, null, skills, boosts = boosts()), words, false, clicks).body.single().text))
     }
 
@@ -595,22 +594,21 @@ class ExtrasTest {
         val b = boosts(event = names.associateWith { 2.0 })
         val screen = Screens.overview(Overview(100, null, skills, "Notch", b, true), words, false, clicks, of = Nav.Player("Notch", Nav.Overview))
         assertEquals("Gesamtlevel 100", plain(screen.body.single().text))
+        assertTrue(screen.buttons.none { it.nav is Nav.Preferences })
     }
 
     @Test
-    fun `the overview on Bedrock - the event as plain text, the same Settings and Done tiles as Java, no links`() {
+    fun `the overview on Bedrock - the event as plain text, Settings as a tile after the leaderboard, no links`() {
         val b = boosts(event = names.associateWith { 2.0 })
         val screen = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = true, clicks)
-        val java = Screens.overview(Overview(100, null, skills, boosts = b, settings = true), words, bedrock = false, clicks)
-        assertEquals(listOf(Nav.Preferences(Nav.Overview), Nav.Close), screen.buttons.takeLast(2).map { it.nav })
-        assertEquals(java.buttons.takeLast(2).map { plain(it.label) }, screen.buttons.takeLast(2).map { plain(it.label) })
-        assertEquals(skills.size + 3, screen.buttons.size)
-        assertNull(screen.exit)
+        assertEquals(listOf(Nav.Top(null, Nav.Overview), Nav.Preferences(Nav.Overview)), screen.buttons.takeLast(2).map { it.nav })
+        assertEquals(Extras.PREFERENCES + Screens.MORE, plain(screen.buttons.last().label))
+        assertEquals(skills.size + 2, screen.buttons.size)
+        assertEquals(Nav.Close, screen.exit!!.nav)
         assertNull(linkTarget(screen.body.single().text))
-        assertEquals("Gesamtlevel 100\n★ XP-Event: alle Skills ×2", plain(screen.body.single().text))
+        assertEquals("★ XP-Event: alle Skills ×2\nGesamtlevel 100", plain(screen.body.single().text))
         val none = Screens.overview(Overview(100, null, skills, boosts = boosts()), words, bedrock = true, clicks)
         assertTrue(none.buttons.none { it.nav is Nav.Preferences })
-        assertEquals(Nav.Close, none.buttons.last().nav)
     }
 
     private val mining = SkillEntry("MINING", "Bergbau", "iron_pickaxe", 650, 4210, 14020)

@@ -162,13 +162,14 @@ object Screens {
         // Boosts and settings are the viewer's own: none of it on another player's overview
         val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
         val settings = overview.settings && of == null
-        val lines = listOfNotNull(power, boost)
-        val body = listOf(Body(lines(lines), BODY_WIDTH))
+        // The XP event (or the player's own perk) above the power level, Settings as a link under it. Bedrock's forms
+        // have no clickable text, so there Settings is a tile after the leaderboard.
+        val settingsNav = Nav.Preferences(Nav.Overview)
+        val link = if (!settings || bedrock) null else link(text(Extras.PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), settingsNav, clicks)
+        if (settings && bedrock) buttons = buttons + button(text(Extras.PREFERENCES + MORE), null, OVERVIEW_BUTTON_WIDTH, settingsNav, clicks)
+        val body = listOf(Body(lines(listOfNotNull(boost, power, link)), BODY_WIDTH))
         if (of != null) return withBack(title, body, buttons, COLUMNS, of.back, clicks)
-        // A last row of tiles under the skills: Settings, then Done in place of the footer (Escape still closes)
-        if (settings) buttons = buttons + button(text(Extras.PREFERENCES + MORE), null, OVERVIEW_BUTTON_WIDTH, Nav.Preferences(Nav.Overview), clicks)
-        buttons = buttons + button(CLOSE, null, OVERVIEW_BUTTON_WIDTH, Nav.Close, clicks)
-        return Screen(title, body, buttons, COLUMNS, null)
+        return Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
     }
 
     /**
