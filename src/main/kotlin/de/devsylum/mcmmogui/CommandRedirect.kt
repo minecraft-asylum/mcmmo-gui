@@ -27,6 +27,7 @@ class CommandRedirect(
     private val plugin: Plugin,
     private val menu: SkillMenu,
     private val source: McmmoSource,
+    private val from23: Boolean,
 ) : Listener {
 
     private val skills = object : Redirect.Skills {
@@ -42,7 +43,7 @@ class CommandRedirect(
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onCommand(event: PlayerCommandPreprocessEvent) {
         val player = event.player
-        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }) { true } ?: return
+        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }, from23) { true } ?: return
         event.isCancelled = true
         val open = Runnable { if (player.isOnline) menu.open(player, hit.nav) }
         if (Bukkit.isPrimaryThread()) open.run() else Bukkit.getScheduler().runTask(plugin, open)
@@ -65,5 +66,7 @@ class CommandRedirect(
         return command.name.lowercase(Locale.ENGLISH)
     }
 
-    private fun mayRun(player: Player, name: String): Boolean = mcMMO.p.getCommand(name)?.testPermissionSilent(player) == true
+    /** `/xprate` opens Boosts only for players who may see the rates (`/xprate show`). */
+    private fun mayRun(player: Player, name: String): Boolean =
+        source.mayRun(player, name) && (name != Redirect.XPRATE || player.hasPermission(Nodes.XPRATE_SHOW))
 }

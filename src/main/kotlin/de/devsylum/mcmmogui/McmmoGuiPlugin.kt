@@ -63,7 +63,7 @@ class McmmoGuiPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(menu, this)
         platform.listenClicks(this, menu::onClick)
         redirecting = config.getBoolean(REDIRECT, true)
-        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source), this)
+        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source, extras.from23), this)
 
         val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
         val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
