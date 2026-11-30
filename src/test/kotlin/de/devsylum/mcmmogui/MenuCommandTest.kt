@@ -82,4 +82,34 @@ class MenuCommandTest {
         assertEquals(null, MenuCommand.keyword("boosts"))
         assertEquals(listOf("settings"), MenuCommand.KEYWORDS)
     }
+
+    private val skills = mapOf("mining" to "MINING", "bergbau" to "MINING", "salvage" to "SALVAGE")
+    private fun route(vararg args: String) = MenuCommand.route(
+        args.toList(), { skills[it.lowercase()] }, { skills[it.lowercase()]?.takeUnless { s -> s == "SALVAGE" } },
+    )
+    private fun open(nav: de.devsylum.mcmmogui.menu.Nav) = MenuCommand.Route.Open(nav)
+    private val overview = de.devsylum.mcmmogui.menu.Nav.Overview
+
+    @Test
+    fun `a player only after inspect, so a mistyped skill is no skill rather than nobody found`() {
+        assertEquals(open(overview), route())
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Skill("MINING")), route("Bergbau"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Player("Notch", overview)), route("inspect", "Notch"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Player("Notch", overview)), route("INSPECT", "Notch", "extra"))
+        assertEquals(MenuCommand.Route.NoPlayer, route("inspect"))
+        assertEquals(MenuCommand.Route.NotASkill, route("minig"))
+        assertEquals(MenuCommand.Route.NotASkill, route("Notch"))
+        assertEquals(MenuCommand.Route.NotASkill, route("treasures"))
+        // A player named like a keyword or a skill is reached all the same
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Player("Settings", overview)), route("inspect", "Settings"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Player("Mining", overview)), route("inspect", "Mining"))
+    }
+
+    @Test
+    fun `top with an optional skill, a skill without a leaderboard is the power level's`() {
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Top(null, overview)), route("top"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Top("MINING", overview)), route("top", "mining"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Top(null, overview)), route("top", "salvage"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Preferences(overview)), route("settings"))
+    }
 }

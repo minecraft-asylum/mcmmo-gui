@@ -36,7 +36,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills` – opens the skill overview
 - `/skills [skill]` – opens a skill's details page
 - `/skills top [skill]` – opens a leaderboard
-- `/skills [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
+- `/skills inspect [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
 **Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).

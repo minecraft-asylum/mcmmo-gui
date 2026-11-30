@@ -59,6 +59,16 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     fun noConsole(): String = text("Commands.NoConsole")
 
+    /** mcMMO's own answer to a name that is no skill. */
+    fun invalidSkill(): String = text("Commands.Skill.Invalid")
+
+    /** mcMMO's word for a player's name in its usage lines. */
+    fun playerWord(): String = text("Commands.Usage.Player")
+
+    /** mcMMO's "Proper usage is /[command] <[argument]>", in its own red. */
+    fun usage(command: String, argument: String): Component =
+        LegacyComponentSerializer.legacySection().deserialize(LocaleLoader.getString("Commands.Usage.1", command, "<$argument>"))
+
     /**
      * [player] and [mmo] are null for a player read from the database: then every skill and ability counts as theirs,
      * as /inspect lists an offline player's, and there are no stats or cooldown.
