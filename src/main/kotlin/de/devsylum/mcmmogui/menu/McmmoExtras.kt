@@ -384,7 +384,9 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
 
     /** Members only some releases have: one handle each, looked up once, null where missing. LinkageTest checks McmmoMembers.ALL. */
     internal inner class GatedMembers {
-        private fun handle(member: McmmoMembers.Member, gated: Boolean = true): MethodHandle? = if (gated && !from23) null else McmmoMembers.method(member)
+        // Gated on the release the member is tested from (McmmoMembers.Member.since); one no release has is asked anyway
+        private fun handle(member: McmmoMembers.Member): MethodHandle? =
+            if (member.since != null && !member.expectedIn(mcmmoVersion)) null else McmmoMembers.method(member)
 
         private val useLevelUpSounds = handle(McmmoMembers.LEVEL_UP_SOUNDS)
         private val toggleLevelUpSounds = handle(McmmoMembers.TOGGLE_LEVEL_UP_SOUNDS)
@@ -392,8 +394,8 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
         private val globalSet = handle(McmmoMembers.GLOBAL_RATE_SET)
         private val skillSet = handle(McmmoMembers.SKILL_RATE_SET)
         // In no release yet (mcMMO's master after 2.3.002), so asked whatever the version
-        private val xpPerk = handle(McmmoMembers.XP_PERK, gated = false)
-        val bars: McmmoMembers.BarSetting? = if (from23) McmmoMembers.barSetting() else null
+        private val xpPerk = handle(McmmoMembers.XP_PERK)
+        val bars: McmmoMembers.BarSetting? = if (McmmoMembers.APPLY_BAR_SETTING.expectedIn(mcmmoVersion)) McmmoMembers.barSetting() else null
 
         fun levelUpSounds(mmo: McMMOPlayer): Boolean? = useLevelUpSounds?.invokeWithArguments(mmo) as Boolean?
 
@@ -416,7 +418,7 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
     private val Gated = GatedMembers()
 
     /** For SelfCheck: what this mcMMO should have of the members reached by name, and lacks. */
-    fun missingMembers(): List<String> = McmmoMembers.missing(mcmmoVersion).map { it.toString() }
+    fun missingMembers(): List<String> = McmmoMembers.missing(mcmmoVersion)
 
     /** Private fields mcMMO has no getter for. */
     private object Reflection {

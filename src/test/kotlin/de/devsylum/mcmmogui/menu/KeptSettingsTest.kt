@@ -56,4 +56,15 @@ class KeptSettingsTest {
         }
         assertEquals(emptyMap(), KeptSettings.toStore(stored, restored))
     }
+
+    @Test
+    fun `a switch whose restore failed keeps its stored value until it is flipped in the menu`() {
+        val stored = mapOf(Setting.XP_BARS to false, Setting.ABILITIES to true)
+        // The XP bars' restore failed: mcMMO has them on, its default, which is not the player's choice
+        assertEquals(mapOf(Setting.NOTIFICATIONS to true, Setting.SOUND to true), KeptSettings.toStore(stored, defaults, setOf(Setting.XP_BARS)))
+        // Flipped in the menu: that switch counts as changed, and is the player's again
+        assertEquals(setOf(Setting.XP_BARS), KeptSettings.changed(defaults, defaults.copy(xpBars = false)))
+        assertEquals(emptySet(), KeptSettings.changed(defaults, defaults))
+        assertEquals(setOf(Setting.SOUND), KeptSettings.changed(defaults, defaults.copy(sound = null)))
+    }
 }

@@ -52,7 +52,7 @@ internal object McmmoMembers {
 
     val STAT_LINES = listOf(COMMAND_PLAYER, PERMISSIONS_CHECK, DATA_CALCULATIONS, STATS_DISPLAY)
 
-    // McmmoExtras: public members from 2.3.000, behind its `from23`
+    // McmmoExtras: public members from 2.3.000, each asked only where its `since` says the release has it
     val LEVEL_UP_SOUNDS = Member(MMO_PLAYER, "useLevelUpSounds", "()Z", since = GATE)
     val TOGGLE_LEVEL_UP_SOUNDS = Member(MMO_PLAYER, "toggleLevelUpSounds", "()V", since = GATE)
     val SKILL_RATE = Member(EXPERIENCE, "getExperienceGainsMultiplier", "($SKILL)D", since = GATE)
@@ -112,8 +112,13 @@ internal object McmmoMembers {
     /** [member] by the lookup its kind takes. */
     fun resolve(member: Member, loader: ClassLoader = ownLoader): Any? = if (member.isField) field(member, loader) else method(member, loader)
 
-    /** The members mcMMO [version] should have and [loader] lacks: for SelfCheck on a live server. */
-    fun missing(version: String, loader: ClassLoader = ownLoader): List<Member> = ALL.filter { it.expectedIn(version) && resolve(it, loader) == null }
+    /**
+     * What mcMMO [version] should have and [loader] lacks: each member, and the XP-bar targets [barSetting] takes from
+     * [APPLY_BAR_SETTING]. For SelfCheck on a live server; LinkageTest asks it of every release.
+     */
+    fun missing(version: String, loader: ClassLoader = ownLoader): List<String> =
+        ALL.filter { it.expectedIn(version) && resolve(it, loader) == null }.map { it.toString() } +
+            listOfNotNull("$APPLY_BAR_SETTING with $HIDE and $RESET".takeIf { APPLY_BAR_SETTING.expectedIn(version) && barSetting(loader) == null })
 
     /**
      * [APPLY_BAR_SETTING] with the two targets KeptSettings passes, taken from the method's own parameter types:

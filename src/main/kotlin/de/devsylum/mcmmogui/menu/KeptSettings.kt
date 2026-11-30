@@ -52,14 +52,28 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
     private val pending = HashMap<UUID, BukkitTask>()
     // Restored, or switched in the menu: what mcMMO has for them is their choice, not its defaults, and is stored
     private val ready = HashSet<UUID>()
+    // Switches whose restore failed: mcMMO has its default, not the player's choice, so the stored value stays until
+    // the player flips that switch in the menu (a typed command can't be told apart from mcMMO's default)
+    private val unrestored = HashMap<UUID, MutableSet<Setting>>()
     // Logged once each
     private val failed = HashSet<Setting>()
 
     @EventHandler(priority = EventPriority.MONITOR)
-    fun onJoin(event: PlayerJoinEvent) {
-        val player = event.player
+    fun onJoin(event: PlayerJoinEvent) = await(event.player)
+
+    /**
+     * The plugin started (or was reloaded) with players online: each is restored like a join. Where mcMMO kept its
+     * players, their state is what [saveAll] stored and nothing changes; where it reloaded too, they are put back.
+     */
+    fun start() {
+        for (player in plugin.server.onlinePlayers) await(player)
+    }
+
+    /** Waits for mcMMO's McMMOPlayer, then restores. */
+    private fun await(player: Player) {
         pending.remove(player.uniqueId)?.cancel()
         ready.remove(player.uniqueId)
+        unrestored.remove(player.uniqueId)
         var waited = 0L
         lateinit var task: BukkitTask
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
@@ -82,18 +96,33 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
 
     private fun restore(player: Player, mmo: McMMOPlayer) {
         ready += player.uniqueId
-        val wanted = toRestore(read(player), extras.switches(player, mmo))
-        for ((setting, on) in wanted) {
-            if (!extras.set(mmo, setting, on) && failed.add(setting)) {
+        val left = HashSet<Setting>()
+        for ((setting, on) in toRestore(read(player), extras.switches(player, mmo))) {
+            if (extras.set(mmo, setting, on)) continue
+            left += setting
+            if (failed.add(setting)) {
                 plugin.logger.warning("Could not restore the ${setting.key} switch (${player.name}); it stays as mcMMO starts it")
             }
         }
+        if (left.isNotEmpty()) unrestored[player.uniqueId] = left
     }
 
-    /** A switch in the menu: the player's choice, stored now. One made before the restore ran wins over it. */
-    fun chosen(player: Player) {
+    /**
+     * Before a switch in the menu: should the wait for mcMMO still be on (the menu found the McMMOPlayer before the
+     * next poll did), the restore runs now, so the switch lands on the player's kept settings rather than mcMMO's
+     * defaults, which [chosen] would then store over the others.
+     */
+    fun switching(player: Player, mmo: McMMOPlayer) {
+        val task = pending.remove(player.uniqueId) ?: return
+        task.cancel()
+        restore(player, mmo)
+    }
+
+    /** After a switch in the menu that changed [changed]: mcMMO's state, the switch included, stored now. */
+    fun chosen(player: Player, changed: Set<Setting>) {
         pending.remove(player.uniqueId)?.cancel()
         ready += player.uniqueId
+        unrestored[player.uniqueId]?.removeAll(changed)
         save(player)
     }
 
@@ -104,6 +133,7 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
         pending.remove(player.uniqueId)?.cancel()
         save(player)
         ready.remove(player.uniqueId)
+        unrestored.remove(player.uniqueId)
     }
 
     /**
@@ -120,7 +150,8 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
         if (player.uniqueId !in ready) return
         val mmo = source.profile(player) ?: return
         val data = player.persistentDataContainer
-        for ((setting, on) in toStore(read(player), extras.switches(player, mmo))) data.set(keys.getValue(setting), PersistentDataType.BOOLEAN, on)
+        val now = extras.switches(player, mmo)
+        for ((setting, on) in toStore(read(player), now, unrestored[player.uniqueId].orEmpty())) data.set(keys.getValue(setting), PersistentDataType.BOOLEAN, on)
     }
 
     private fun read(player: Player): Map<Setting, Boolean> {
@@ -141,10 +172,18 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
             if (want != has) setting to want else null
         }.toMap()
 
-        /** What to write: each switch Settings shows whose state isn't stored yet. Hidden ones keep what they had. */
-        fun toStore(stored: Map<Setting, Boolean>, now: Switches): Map<Setting, Boolean> = Setting.entries.mapNotNull { setting ->
-            val has = setting.of(now) ?: return@mapNotNull null
-            if (stored[setting] != has) setting to has else null
-        }.toMap()
+        /**
+         * What to write: each switch Settings shows whose state isn't stored yet. Hidden ones keep what they had, and
+         * so do [unrestored] ones, whose restore failed: mcMMO has its default for them, not the player's choice.
+         */
+        fun toStore(stored: Map<Setting, Boolean>, now: Switches, unrestored: Set<Setting> = emptySet()): Map<Setting, Boolean> =
+            Setting.entries.mapNotNull { setting ->
+                val has = setting.of(now) ?: return@mapNotNull null
+                if (setting in unrestored) return@mapNotNull null
+                if (stored[setting] != has) setting to has else null
+            }.toMap()
+
+        /** The switches that differ between [before] and [after]: what a switch in the menu changed. */
+        fun changed(before: Switches, after: Switches): Set<Setting> = Setting.entries.filter { it.of(before) != it.of(after) }.toSet()
     }
 }

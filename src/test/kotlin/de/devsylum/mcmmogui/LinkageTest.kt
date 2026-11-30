@@ -408,16 +408,25 @@ class LinkageTest {
      */
     @Test
     fun `only McmmoMembers reaches into mcMMO by reflection`() {
+        val lookup = "java/lang/invoke/MethodHandles\$Lookup"
         val reflective = setOf(
             "java/lang/Class.getDeclaredField", "java/lang/Class.getDeclaredMethod", "java/lang/Class.getDeclaredMethods",
-            "java/lang/Class.getDeclaredFields", "java/lang/Class.getField", "java/lang/Class.getMethod", "java/lang/Class.getMethods",
-            "java/lang/Class.getDeclaredConstructor", "java/lang/Class.forName",
-            "java/lang/invoke/MethodHandles\$Lookup.findVirtual", "java/lang/invoke/MethodHandles\$Lookup.findStatic",
-            "java/lang/invoke/MethodHandles\$Lookup.findGetter", "java/lang/invoke/MethodHandles\$Lookup.unreflect",
+            "java/lang/Class.getDeclaredFields", "java/lang/Class.getField", "java/lang/Class.getFields", "java/lang/Class.getMethod",
+            "java/lang/Class.getMethods", "java/lang/Class.getDeclaredConstructor", "java/lang/Class.getDeclaredConstructors",
+            "java/lang/Class.getConstructor", "java/lang/Class.getConstructors", "java/lang/Class.getDeclaredClasses",
+            "java/lang/Class.getRecordComponents", "java/lang/Class.forName", "java/lang/ClassLoader.loadClass",
+            "$lookup.findVirtual", "$lookup.findStatic", "$lookup.findSpecial", "$lookup.findConstructor", "$lookup.findGetter",
+            "$lookup.findSetter", "$lookup.findStaticGetter", "$lookup.findStaticSetter", "$lookup.findVarHandle",
+            "$lookup.findStaticVarHandle", "$lookup.findClass", "$lookup.unreflect", "$lookup.unreflectGetter",
+            "$lookup.unreflectSetter", "$lookup.unreflectConstructor", "java/lang/invoke/MethodHandles.privateLookupIn",
             "java/lang/invoke/MethodType.fromMethodDescriptorString",
         )
+        // Kotlin's own reflection would bypass all of the above
+        val kotlinReflect = listOf("kotlin/reflect/full/", "kotlin/reflect/jvm/")
         val users = listOf("main", "paper", "spigot").flatMap { set ->
-            classes(set).filter { file -> refs(file).any { "${it.owner}.${it.name}" in reflective } }.map { it.nameWithoutExtension }
+            classes(set).filter { file ->
+                refs(file).any { "${it.owner}.${it.name}" in reflective || kotlinReflect.any { prefix -> it.owner.startsWith(prefix) } }
+            }.map { it.nameWithoutExtension }
         }.toSet()
         assertEquals(setOf("McmmoMembers", "Platform\$Companion", "Features\$Companion", "Bedrock", "PaperPlatform"), users)
     }

@@ -427,7 +427,7 @@ class ExtrasTest {
         )
         assertEquals(2, screen.columns)
         assertTrue(screen.buttons.all { it.width == 150 })
-        assertEquals("Diese Einstellungen bleiben auch nach dem Ausloggen.", body(screen))
+        assertEquals("Diese Einstellungen bleiben auch nach dem Ausloggen erhalten.", body(screen))
         assertEquals("mcmmo:mmoxpbar reset".removePrefix("mcmmo:"), Action.XpBars(on = true).command)
     }
 
@@ -476,7 +476,7 @@ class ExtrasTest {
         assertTrue(text.contains("Schleichen und ein Werkzeug benutzen"), text)
         assertFalse(text.contains("[key.use]"), text)
         assertTrue(text.contains("Aus: Werkzeuge werden nie bereit"), text)
-        assertTrue(text.endsWith("Diese Einstellungen bleiben auch nach dem Ausloggen."), text)
+        assertTrue(text.endsWith("Diese Einstellungen bleiben auch nach dem Ausloggen erhalten."), text)
     }
 
     // ---------- Boosts ----------

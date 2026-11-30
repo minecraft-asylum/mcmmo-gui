@@ -31,8 +31,9 @@ class SkillMenu(
     private val extras: McmmoExtras,
     private val platform: Platform,
     private val icons: Boolean = true,
-    // Told after a switch, to store what mcMMO now has
-    private val switched: (Player) -> Unit = {},
+    // Told before a switch (to restore first, should that still be waiting) and after it, to store what mcMMO now has
+    private val switching: (Player, McMMOPlayer) -> Unit = { _, _ -> },
+    private val switched: (Player, Set<Setting>) -> Unit = { _, _ -> },
 ) : Listener {
 
     private val gate = ClickGate<Nav>()
@@ -151,6 +152,7 @@ class SkillMenu(
      * says so. Where mcMMO ran and nothing changed (it refused), the menu closes, so that its chat line can be read.
      */
     private fun run(player: Player, mmo: McMMOPlayer, run: Nav.Run) {
+        switching(player, mmo)
         val before = extras.switches(player, mmo)
         val event = PlayerCommandPreprocessEvent(player, typed(run.action))
         Bukkit.getPluginManager().callEvent(event)
@@ -164,7 +166,7 @@ class SkillMenu(
         if (!player.isOnline) return
         val now = extras.switches(player, mmo)
         if (now == before) return close(player)
-        switched(player)
+        switched(player, KeptSettings.changed(before, now))
         Extras.feedback(run.action, now)?.let { feedback[player.uniqueId] = Feedback(it) }
         open(player, run.then)
     }
