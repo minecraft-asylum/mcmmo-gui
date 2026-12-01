@@ -253,7 +253,7 @@ class LinkageTest {
     @Test
     fun `the core links against mcMMO 2_2_040 and 2_2_054`() {
         val releases = mcmmo() - System.getProperty("linkage.mcmmo.compiled")
-        assertEquals(setOf("2.2.040", "2.2.054"), releases.keys)
+        assertEquals(setOf("2.2.040", "2.2.054") + newest() - System.getProperty("linkage.mcmmo.compiled"), releases.keys)
         for ((version, path) in releases) {
             assertEquals(emptyList(), missing("main", loader(path), listOf("com/gmail/nossr50/"), classes = true), "mcMMO $version")
         }
@@ -302,7 +302,10 @@ class LinkageTest {
     private fun gate(): Map<String, String> = System.getProperties().stringPropertyNames()
         .filter { it.startsWith("linkage.gate.mcmmo") }.associate { it.removePrefix("linkage.gate.mcmmo") to System.getProperty(it) }
 
-    /** Every mcMMO release linked against, the gate's included: 2.2.040, 2.2.054, 2.3.000, 2.3.002. */
+    /** The newest mcMMO release, where the nightly run adds it (-PmcmmoNewest). */
+    private fun newest(): List<String> = listOfNotNull(System.getProperty("linkage.mcmmo.newest"))
+
+    /** Every mcMMO release linked against, the gate's included: 2.2.040, 2.2.054, 2.3.000, 2.3.002 (and the newest). */
     private fun releases(): Map<String, String> = (mcmmo() + gate()).toSortedMap()
 
     /** McmmoMembers' own properties of type Member: a member added without its place in ALL shows here. */
@@ -321,7 +324,7 @@ class LinkageTest {
     @Test
     fun `every member the plugin reaches by name is in each release that uses it, and missing where gated`() {
         val releases = releases()
-        assertEquals(listOf("2.2.040", "2.2.054", "2.3.000", "2.3.002"), releases.keys.toList())
+        assertEquals((listOf("2.2.040", "2.2.054", "2.3.000", "2.3.002") + newest()).toSortedSet().toList(), releases.keys.toList())
         assertEquals(declaredMembers(), McmmoMembers.ALL.toSet(), "McmmoMembers.ALL lists every member")
         assertEquals(McmmoMembers.ALL.size, McmmoMembers.ALL.toSet().size)
         for (member in McmmoMembers.ALL) {

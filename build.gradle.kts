@@ -62,8 +62,9 @@ val linkAdventure52: Configuration by configurations.creating
 val linkPaperMin: Configuration by configurations.creating
 val linkPaperMax: Configuration by configurations.creating
 val linkSpigotMax: Configuration by configurations.creating
-// The oldest mcMMO supported, the last 2.2 and the one compiled against
-val mcmmoLinked = listOf("2.2.040", "2.2.054", libs.versions.mcmmo.get())
+// The oldest mcMMO supported, the last 2.2 and the one compiled against; -PmcmmoNewest=<version> adds one (the nightly
+// run passes the newest release)
+val mcmmoLinked = (listOf("2.2.040", "2.2.054", libs.versions.mcmmo.get()) + listOfNotNull(providers.gradleProperty("mcmmoNewest").orNull)).distinct()
 val linkMcmmo = mcmmoLinked.associateWith { configurations.create("linkMcmmo" + it.replace(".", "_")) }
 // The first release with what McmmoExtras reaches through version-gated handles
 val gateMcmmo = "2.3.000"
@@ -150,6 +151,7 @@ tasks.test {
         dirs.forEach { (name, files) -> systemProperty("linkage.classes.$name", files.asPath) }
         linkage.forEach { (name, files) -> systemProperty("linkage.api.$name", files.asPath) }
         systemProperty("linkage.mcmmo.compiled", libs.versions.mcmmo.get())
+        providers.gradleProperty("mcmmoNewest").orNull?.let { systemProperty("linkage.mcmmo.newest", it) }
         systemProperty("linkage.gate.mcmmo$gateMcmmo", linkMcmmoGate.asPath)
     }
 }

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The newest mcMMO release in mcMMO's own Maven repository, e.g. 2.3.002.
+set -euo pipefail
+curl -fsS -H "User-Agent: mcmmo-gui-ittest/1 (+https://github.com/minecraft-asylum/mcmmo-gui)" \
+  https://nexus.neetgames.com/repository/maven-releases/com/gmail/nossr50/mcMMO/mcMMO/maven-metadata.xml \
+  | sed -n 's:.*<release>\(.*\)</release>.*:\1:p'
