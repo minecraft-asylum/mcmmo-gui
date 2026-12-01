@@ -153,6 +153,9 @@ grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
 grep -qx 'enabled: false' "${RUN}/plugins/bStats/config.yml" || { echo "FAIL: bStats is not disabled"; fail=1; }
 grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }
+# A part of mcMMO the plugin reads (by name or through its API) that failed: the plugin goes without it, so only the
+# log says so
+grep -E "\[mcMMO-GUI\] Could not read mcMMO's" "${LOG}" && { echo "FAIL: mcMMO GUI could not read part of mcMMO"; fail=1; }
 results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
 sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
 grep 'failed: ' "${LOG}" || true
