@@ -1,7 +1,8 @@
 name: Live-server tests
 
 # Pushes and PRs run the oldest and newest supported Paper and Spigot, and the oldest and newest Paper with mcMMO 2.2
-# (the oldest supported, 2.2.040, with the cumulative XP curve on); the nightly run only the newest Paper.
+# (the oldest supported, 2.2.040, with the cumulative XP curve on); the nightly run only the newest Paper with the
+# newest mcMMO release, which LinkageTest checks too.
 
 on:
   schedule:
@@ -96,6 +97,10 @@ jobs:
           args=(--lane "${{ matrix.lane }}" ${{ matrix.args }} --keep)
           [[ -n "${MINECRAFT}" ]] && args+=(--minecraft "${MINECRAFT}")
           scripts/ittest/run "${args[@]}"
+
+      - name: LinkageTest against the newest mcMMO
+        if: ${{ !cancelled() && matrix.lane == 'paper-canary' }}
+        run: ./gradlew test --tests 'de.devsylum.mcmmogui.LinkageTest' -PmcmmoNewest="$(scripts/ittest/newest-mcmmo)"
 
       - name: Server logs
         if: always()

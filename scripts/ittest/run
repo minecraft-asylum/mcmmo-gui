@@ -3,7 +3,8 @@
 #
 #   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max [--minecraft X] [--mcmmo V] [--cumulative-curve] [--plugin-jar J] [--keep]
 #
-# mcMMO is the one in artifacts.json, or with --mcmmo one of its older releases there. --cumulative-curve turns on
+# mcMMO is the one in artifacts.json, or with --mcmmo one of its older releases there, or `latest`: the newest release
+# in mcMMO's Maven repository, which the canary lane takes unless told otherwise. --cumulative-curve turns on
 # mcMMO's Experience_Formula.Cumulative_Curve, which before 2.3.000 needs the player online to count XP.
 # Versions come from gradle.properties; the canary is the newest stable Paper. Java: 21 below 26.1, 25 from it
 # (JAVA21 / JAVA25, else the setup-java variables, else `java`).
@@ -50,6 +51,7 @@ echo "MCMMO-GUI-TEST lane ${LANE}: ${PLATFORM} ${MINECRAFT}, $("${JAVA}" -versio
 
 mkdir -p "${CACHE}"
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+sha1() { if command -v sha1sum >/dev/null; then sha1sum "$1" | cut -d' ' -f1; else shasum -a 1 "$1" | cut -d' ' -f1; fi; }
 
 if [[ "${PLATFORM}" == paper ]]; then
   build="$(curl -fsS -H "User-Agent: ${AGENT}" "https://fill.papermc.io/v3/projects/paper/versions/${MINECRAFT}/builds/latest")"
@@ -75,18 +77,33 @@ else
   fi
 fi
 
-if [[ -n "${MCMMO}" ]]; then
-  mcmmo="d[\"mcmmo-older\"][\"${MCMMO}\"]"
-  json "${mcmmo}" < "${ROOT}/scripts/ittest/artifacts.json" >/dev/null 2>&1 || { echo "no mcMMO ${MCMMO} in artifacts.json" >&2; exit 2; }
+[[ "${TIER}" == canary && -z "${MCMMO}" ]] && MCMMO=latest
+if [[ "${MCMMO}" == latest ]]; then
+  # Not pinned, so no SHA-256 of ours: the repository's own SHA-1 guards the download
+  version="$("${ROOT}/scripts/ittest/newest-mcmmo")"
+  [[ -n "${version}" ]] || { echo "no newest mcMMO in its repository" >&2; exit 20; }
+  MCMMO_URL="https://nexus.neetgames.com/repository/maven-releases/com/gmail/nossr50/mcMMO/mcMMO/${version}/mcMMO-${version}.jar"
+  MCMMO_SHA1="$(curl -fsS -H "User-Agent: ${AGENT}" "${MCMMO_URL}.sha1" | cut -c1-40)"
+  MCMMO_SHA=""
+  MCMMO="${version}"
 else
-  mcmmo='d["mcmmo"]'
+  if [[ -n "${MCMMO}" ]]; then
+    mcmmo="d[\"mcmmo-older\"][\"${MCMMO}\"]"
+    json "${mcmmo}" < "${ROOT}/scripts/ittest/artifacts.json" >/dev/null 2>&1 || { echo "no mcMMO ${MCMMO} in artifacts.json" >&2; exit 2; }
+  else
+    mcmmo='d["mcmmo"]'
+  fi
+  MCMMO_URL="$(json "${mcmmo}[\"url\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
+  MCMMO_SHA="$(json "${mcmmo}[\"sha256\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
 fi
-MCMMO_URL="$(json "${mcmmo}[\"url\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
-MCMMO_SHA="$(json "${mcmmo}[\"sha256\"]" < "${ROOT}/scripts/ittest/artifacts.json")"
 echo "MCMMO-GUI-TEST mcMMO $(basename "${MCMMO_URL}" .jar | sed 's/^mcMMO-//')"
 MCMMO_JAR="${CACHE}/$(basename "${MCMMO_URL}")"
-[[ -f "${MCMMO_JAR}" ]] || curl -fsSL -o "${MCMMO_JAR}" "${MCMMO_URL}"
-[[ "$(sha "${MCMMO_JAR}")" == "${MCMMO_SHA}" ]] || { echo "mcMMO jar does not match its SHA-256" >&2; rm -f "${MCMMO_JAR}"; exit 20; }
+[[ -f "${MCMMO_JAR}" ]] || curl -fsSL -H "User-Agent: ${AGENT}" -o "${MCMMO_JAR}" "${MCMMO_URL}"
+if [[ -n "${MCMMO_SHA}" ]]; then
+  [[ "$(sha "${MCMMO_JAR}")" == "${MCMMO_SHA}" ]] || { echo "mcMMO jar does not match its SHA-256" >&2; rm -f "${MCMMO_JAR}"; exit 20; }
+else
+  [[ "$(sha1 "${MCMMO_JAR}")" == "${MCMMO_SHA1}" ]] || { echo "mcMMO jar does not match its repository's SHA-1" >&2; rm -f "${MCMMO_JAR}"; exit 20; }
+fi
 
 if [[ -z "${PLUGIN_JAR}" ]]; then
   "${ROOT}/gradlew" -p "${ROOT}" shadowJar -q
@@ -136,6 +153,9 @@ grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
 grep -qx 'enabled: false' "${RUN}/plugins/bStats/config.yml" || { echo "FAIL: bStats is not disabled"; fail=1; }
 grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }
+# A part of mcMMO the plugin reads (by name or through its API) that failed: the plugin goes without it, so only the
+# log says so
+grep -E "\[mcMMO-GUI\] Could not read mcMMO's" "${LOG}" && { echo "FAIL: mcMMO GUI could not read part of mcMMO"; fail=1; }
 results="$(grep -o 'mcMMO GUI check: .*' "${LOG}" || true)"
 sed 's/^/MCMMO-GUI-TEST /' <<<"${results:-no check result}"
 grep 'failed: ' "${LOG}" || true
