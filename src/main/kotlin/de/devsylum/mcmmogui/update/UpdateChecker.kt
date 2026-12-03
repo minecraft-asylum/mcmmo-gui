@@ -17,13 +17,11 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
-import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The one request is `GET api.modrinth.com/v2/project/mcmmo-gui/version`; nothing about the server is sent. */
+/** Asks Modrinth for its version list, and Hangar while Modrinth doesn't list the project; nothing about the server is sent. */
 class UpdateChecker(
     private val plugin: JavaPlugin,
     private val platform: Platform,
@@ -49,8 +47,7 @@ class UpdateChecker(
 
     /** Off the main thread. */
     private fun fetch(): Updates {
-        val body = get(URI.create("$API/v2/project/${Release.PROJECT}/version"))
-        return Updates(current, minecraft(), platform.name.lowercase(), Release.parseList(body) ?: throw IllegalStateException("not a version list"))
+        return Updates(current, minecraft(), platform.name.lowercase(), releases(::get))
     }
 
     /** Off the main thread. */
@@ -59,10 +56,7 @@ class UpdateChecker(
             fetch()
         } catch (e: Exception) {
             // A host without internet shouldn't repeat it every check
-            if (!failedLast) {
-                if (notListedYet(e)) plugin.logger.info(NOT_LISTED_YET)
-                else plugin.logger.warning(couldNotCheck(e))
-            }
+            if (!failedLast) plugin.logger.warning(couldNotCheck(e))
             failedLast = true
             return
         }
@@ -91,12 +85,12 @@ class UpdateChecker(
 
     /**
      * `/skills update`: an admin's choice, so no [delay], any major version, and whether [autoUpdate] is on doesn't
-     * matter. The rest holds: a release (no beta), for this Minecraft version and server software, Modrinth's
-     * SHA-512. [reply] is called on the main thread, once or more.
+     * matter. The rest holds: a release (no beta), for this Minecraft version and server software, the listed
+     * checksum. [reply] is called on the main thread, once or more.
      */
     fun stageNow(by: String, reply: (String) -> Unit) {
         if (!staging.compareAndSet(false, true)) {
-            reply("mcMMO GUI is already asking Modrinth; the answer follows.")
+            reply("mcMMO GUI is already checking for new versions; the answer follows.")
             return
         }
         val answer: (String) -> Unit = { line -> Bukkit.getScheduler().runTask(plugin, Runnable { reply(line) }) }
@@ -114,7 +108,7 @@ class UpdateChecker(
         val updates = try {
             fetch()
         } catch (e: Exception) {
-            reply(if (notListedYet(e)) NOT_LISTED_YET else "Nothing staged: ${couldNotCheck(e)}")
+            reply("Nothing staged: ${couldNotCheck(e)}")
             return
         }
         found = updates
@@ -149,7 +143,7 @@ class UpdateChecker(
     private fun stagedCovers(release: Release): Boolean = staged?.let { !Updates.isNewer(it.version, release.version) } == true
 
     private fun blocker(release: Release): String? = when {
-        release.file == null -> "Modrinth lists no file for it"
+        release.file == null -> "no file is listed for it"
         // An update folder that is the plugins folder itself would load both jars
         plugin.server.updateFolderFile.absoluteFile == jar.absoluteFile.parentFile ->
             "the update folder is the plugins folder (settings.update-folder in bukkit.yml)"
@@ -158,19 +152,7 @@ class UpdateChecker(
 
     /** After [blocker]: into the update folder, under the running jar's name, which the server swaps in at its next start. */
     private fun download(release: Release) {
-        val file = checkNotNull(release.file)
-        val folder = plugin.server.updateFolderFile
-        folder.mkdirs()
-        val temp = File.createTempFile("mcMMO-GUI-", ".part", folder)
-        try {
-            val response = http.send(request(URI.create(file.url)), HttpResponse.BodyHandlers.ofFile(temp.toPath()))
-            if (response.statusCode() !in 200..299) throw IllegalStateException("Modrinth answered ${response.statusCode()}")
-            val digest = MessageDigest.getInstance("SHA-512").digest(Files.readAllBytes(temp.toPath()))
-            if (!HexFormat.of().formatHex(digest).equals(file.sha512, ignoreCase = true)) throw IllegalStateException("the download doesn't match its SHA-512")
-            Files.move(temp.toPath(), File(folder, jar.name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } finally {
-            temp.delete()
-        }
+        download(http, agent, checkNotNull(release.file), File(plugin.server.updateFolderFile, jar.name))
         staged = release
     }
 
@@ -190,12 +172,10 @@ class UpdateChecker(
     }
 
     private fun get(uri: URI): String {
-        val response = http.send(request(uri), HttpResponse.BodyHandlers.ofString())
-        if (response.statusCode() !in 200..299) throw ModrinthStatus(response.statusCode())
+        val response = http.send(request(uri, agent), HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() !in 200..299) throw HttpStatus(uri, response.statusCode())
         return response.body()
     }
-
-    private fun request(uri: URI) = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("User-Agent", agent).GET().build()
 
     private fun minecraft(): String = minecraftVersion(Bukkit.getBukkitVersion())
 
@@ -203,15 +183,39 @@ class UpdateChecker(
         /** Told on join, and `/skills update`. */
         const val PERMISSION = "mcmmo-gui.update"
         const val ARGUMENT = "update"
-        private const val API = "https://api.modrinth.com"
+        private val MODRINTH = URI.create("https://api.modrinth.com/v2/project/${Release.PROJECT}/version")
+        private val HANGAR = URI.create("https://hangar.papermc.io/api/v1/projects/minoneer/mcMMO-GUI/versions?limit=25")
         private val TIMEOUT: Duration = Duration.ofSeconds(10)
         val INTERVAL: Duration = Duration.ofHours(12)
 
-        /** Until Modrinth has approved the project, it answers 404 for it: expected, so an info, not a warning. */
-        internal const val NOT_LISTED_YET =
-            "Automatic updates aren't available yet and start in a few weeks. Until then, check for new versions here: ${Release.DOWNLOAD_PAGE}"
+        /** Modrinth's list; Hangar's only while Modrinth answers 404, which it does until it has approved the project. */
+        internal fun releases(get: (URI) -> String): List<Release> {
+            val modrinth = try {
+                get(MODRINTH)
+            } catch (e: HttpStatus) {
+                if (e.status != 404) throw e
+                return Release.parseHangar(get(HANGAR)) ?: throw IllegalStateException("Hangar sent no version list")
+            }
+            return Release.parseList(modrinth) ?: throw IllegalStateException("Modrinth sent no version list")
+        }
 
-        internal fun notListedYet(e: Exception): Boolean = e is ModrinthStatus && e.status == 404
+        /** Into [target] only once the download matches its checksum, so a broken one never replaces anything. */
+        internal fun download(http: HttpClient, agent: String, file: Release.File, target: File) {
+            val folder = target.absoluteFile.parentFile
+            folder.mkdirs()
+            val temp = File.createTempFile("mcMMO-GUI-", ".part", folder)
+            try {
+                val uri = URI.create(file.url)
+                val response = http.send(request(uri, agent), HttpResponse.BodyHandlers.ofFile(temp.toPath()))
+                if (response.statusCode() !in 200..299) throw HttpStatus(uri, response.statusCode())
+                if (!file.matches(temp.toPath())) throw IllegalStateException("the download doesn't match its ${file.algorithm}")
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                temp.delete()
+            }
+        }
+
+        private fun request(uri: URI, agent: String) = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("User-Agent", agent).GET().build()
 
         internal fun couldNotCheck(e: Exception): String =
             "Could not check for new versions (${e.message ?: e}). Check for them here: ${Release.DOWNLOAD_PAGE}"
@@ -233,5 +237,5 @@ class UpdateChecker(
     }
 }
 
-/** Modrinth answered with a status outside 2xx. */
-internal class ModrinthStatus(val status: Int) : IllegalStateException("Modrinth answered $status")
+/** A status outside 2xx. */
+internal class HttpStatus(uri: URI, val status: Int) : IllegalStateException("${uri.host} answered $status")

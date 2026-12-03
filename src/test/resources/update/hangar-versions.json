@@ -1,0 +1,219 @@
+{
+  "pagination": {
+    "count": 3,
+    "limit": 10,
+    "offset": 0
+  },
+  "result": [
+    {
+      "createdAt": "2026-11-30T20:53:28.133751Z",
+      "id": 34994,
+      "projectId": 7924,
+      "name": "1.2.0",
+      "visibility": "public",
+      "description": "# 1.2.0 - Treasures, settings and XP events",
+      "stats": {
+        "totalDownloads": 0,
+        "platformDownloads": {}
+      },
+      "author": "minoneer",
+      "reviewState": "unreviewed",
+      "channel": {
+        "createdAt": "2026-11-29T01:23:16.273641Z",
+        "name": "Release",
+        "description": "The default channel",
+        "color": "#06b6d4",
+        "flags": [
+          "SENDS_NOTIFICATIONS",
+          "FROZEN",
+          "PINNED"
+        ]
+      },
+      "pinnedStatus": "CHANNEL",
+      "downloads": {
+        "PAPER": {
+          "fileInfo": {
+            "name": "mcMMO-GUI-1.2.0.jar",
+            "sizeBytes": 520197,
+            "sha256Hash": "23552c223ed6ed685cfd2a8a9755612bd1bb85f0057d8dfc3c1a05c3e8042699"
+          },
+          "externalUrl": null,
+          "downloadUrl": "https://hangarcdn.papermc.io/plugins/minoneer/mcMMO-GUI/versions/1.2.0/PAPER/mcMMO-GUI-1.2.0.jar"
+        }
+      },
+      "pluginDependencies": {
+        "PAPER": [
+          {
+            "name": "mcMMO",
+            "projectId": null,
+            "required": true,
+            "externalUrl": "https://www.spigotmc.org/resources/64348/",
+            "platform": "PAPER"
+          }
+        ]
+      },
+      "platformDependencies": {
+        "PAPER": [
+          "1.21.10",
+          "1.21.11",
+          "1.21.7",
+          "1.21.8",
+          "1.21.9",
+          "26.1",
+          "26.1.1",
+          "26.1.2",
+          "26.2",
+          "26.3"
+        ]
+      },
+      "platformDependenciesFormatted": {
+        "PAPER": [
+          "1.21.7-26.3"
+        ]
+      },
+      "memberNames": [
+        "minoneer"
+      ]
+    },
+    {
+      "createdAt": "2026-11-30T12:11:17.20682Z",
+      "id": 34972,
+      "projectId": 7924,
+      "name": "1.1.0",
+      "visibility": "public",
+      "description": "# 1.1.0 - Support older mcMMO 2.2.x versions and Bugfixes",
+      "stats": {
+        "totalDownloads": 0,
+        "platformDownloads": {}
+      },
+      "author": "minoneer",
+      "reviewState": "unreviewed",
+      "channel": {
+        "createdAt": "2026-11-29T01:23:16.273641Z",
+        "name": "Release",
+        "description": "The default channel",
+        "color": "#06b6d4",
+        "flags": [
+          "SENDS_NOTIFICATIONS",
+          "FROZEN",
+          "PINNED"
+        ]
+      },
+      "pinnedStatus": "CHANNEL",
+      "downloads": {
+        "PAPER": {
+          "fileInfo": {
+            "name": "mcMMO-GUI-1.1.0.jar",
+            "sizeBytes": 322523,
+            "sha256Hash": "21f79f18af04d08471471855440c155381283a19664bd2ced607384b279caae3"
+          },
+          "externalUrl": null,
+          "downloadUrl": "https://hangarcdn.papermc.io/plugins/minoneer/mcMMO-GUI/versions/1.1.0/PAPER/mcMMO-GUI-1.1.0.jar"
+        }
+      },
+      "pluginDependencies": {
+        "PAPER": [
+          {
+            "name": "mcMMO",
+            "projectId": null,
+            "required": true,
+            "externalUrl": "https://www.spigotmc.org/resources/64348/",
+            "platform": "PAPER"
+          }
+        ]
+      },
+      "platformDependencies": {
+        "PAPER": [
+          "1.21.10",
+          "1.21.11",
+          "1.21.7",
+          "1.21.8",
+          "1.21.9",
+          "26.1",
+          "26.1.1",
+          "26.1.2",
+          "26.2",
+          "26.3"
+        ]
+      },
+      "platformDependenciesFormatted": {
+        "PAPER": [
+          "1.21.7-26.3"
+        ]
+      },
+      "memberNames": [
+        "minoneer"
+      ]
+    },
+    {
+      "createdAt": "2026-11-29T01:46:25.887124Z",
+      "id": 34915,
+      "projectId": 7924,
+      "name": "1.0.0",
+      "visibility": "public",
+      "description": "# 1.0.0",
+      "stats": {
+        "totalDownloads": 0,
+        "platformDownloads": {}
+      },
+      "author": "minoneer",
+      "reviewState": "unreviewed",
+      "channel": {
+        "createdAt": "2026-11-29T01:23:16.273641Z",
+        "name": "Release",
+        "description": "The default channel",
+        "color": "#06b6d4",
+        "flags": [
+          "SENDS_NOTIFICATIONS",
+          "FROZEN",
+          "PINNED"
+        ]
+      },
+      "pinnedStatus": "CHANNEL",
+      "downloads": {
+        "PAPER": {
+          "fileInfo": {
+            "name": "mcMMO-GUI-1.0.0.jar",
+            "sizeBytes": 319334,
+            "sha256Hash": "cc6df8980e01918d92ef75db73b335b6d5f7efb08ea46b5b8c7c3d9c44f9cecc"
+          },
+          "externalUrl": null,
+          "downloadUrl": "https://hangarcdn.papermc.io/plugins/minoneer/mcMMO-GUI/versions/1.0.0/PAPER/mcMMO-GUI-1.0.0.jar"
+        }
+      },
+      "pluginDependencies": {
+        "PAPER": [
+          {
+            "name": "mcMMO",
+            "projectId": null,
+            "required": true,
+            "externalUrl": "https://www.spigotmc.org/resources/64348/",
+            "platform": "PAPER"
+          }
+        ]
+      },
+      "platformDependencies": {
+        "PAPER": [
+          "1.21.10",
+          "1.21.11",
+          "1.21.7",
+          "1.21.8",
+          "1.21.9",
+          "26.1",
+          "26.1.1",
+          "26.1.2",
+          "26.2",
+          "26.3"
+        ]
+      },
+      "platformDependenciesFormatted": {
+        "PAPER": [
+          "1.21.7-26.3"
+        ]
+      },
+      "memberNames": [
+        "minoneer"
+      ]
+    }
+  ]
+}
