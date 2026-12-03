@@ -233,7 +233,11 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             members.permissionsCheck.invokeWithArguments(command, player)
             members.dataCalculations.invokeWithArguments(command, player, level)
             @Suppress("UNCHECKED_CAST")
-            (members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>)
+            val lines = members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>
+            val texts = upstream ?: return lines
+            optional("locale for the pull requests' stat lines", lines) {
+                texts.stats(LocaleLoader.getCurrentLocale(), capitalized(skill), lines, LocaleLoader::getString)
+            }
         } catch (e: Exception) {
             statsBroken = true
             logger.warning("Could not read mcMMO's stat lines; skill pages go without them: $e")
@@ -277,20 +281,29 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
         val ability = tools.getSuperAbility(skill) ?: return null
         if (!ability.getPermissions(player) || !tools.isSuperAbilityUnlocked(skill, player)) return null
         val seconds = mmo.calculateTimeRemaining(ability)
-        // The super ability's name is its sub-skill's (Mining.SubSkill.SuperBreaker.Name), as the abilities list shows it
+        // The super ability's name is its sub-skill's (Mining.SubSkill.SuperBreaker.Name), as the abilities list shows it;
+        // abilities mcMMO only reserves (Maces' and others') have none
         val localized = ability.localizedName
-        val name = SubSkillType.entries.firstOrNull { it.parentSkill == skill && it.localeName == localized }
-            ?.let { upstream(it.localeKeyRoot + NAME, localized) } ?: localized
+        val name = ability.subSkillTypeDefinition?.let { upstream(it.localeKeyRoot + NAME, localized) } ?: localized
         val line = if (seconds <= 0) text("Commands.Cooldowns.Row.Y", name)
         else text("Commands.Cooldowns.Row.N", name, seconds)
         return line.trim()
     }
 
-    /** As SkillGuideCommand reads them: up to the first missing one. */
+    /**
+     * As SkillGuideCommand reads them: up to the first missing one. Our pull request's guide, while mcMMO shows its
+     * stock text for every section of it (UpstreamTexts.guide).
+     */
     fun guideSections(skill: PrimarySkillType): List<String> {
+        val ours = upstream?.let { texts ->
+            optional("locale for the pull requests' guides", emptyMap()) {
+                texts.guide(LocaleLoader.getCurrentLocale(), capitalized(skill), LocaleLoader::getString)
+            }
+        }.orEmpty()
         val sections = mutableListOf<String>()
         for (i in 0 until MAX_GUIDE_SECTIONS) {
-            val section = localized("Guides." + capitalized(skill) + ".Section." + i)
+            val key = "Guides." + capitalized(skill) + ".Section." + i
+            val section = ours[key] ?: LocaleLoader.getString(key)
             if (section.startsWith("!")) break
             sections += section
         }

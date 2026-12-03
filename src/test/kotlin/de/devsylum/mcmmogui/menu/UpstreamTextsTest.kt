@@ -24,11 +24,21 @@ class UpstreamTextsTest {
     private val table = mapOf(
         "en_US" to mapOf(
             "Guides.Mining.Section.0" to UpstreamTexts.Text("&3Old:\n&eStock text.", "&3New:\n&eOur text."),
-            "Guides.Maces.Section.1" to UpstreamTexts.Text(null, "&3About Maces:\n&eAdded."),
+            "Guides.Mining.Section.1" to UpstreamTexts.Text("&3More:\n&eStock more.", "&3More:\n&eOur more."),
+            "Guides.Maces.Section.0" to UpstreamTexts.Text("&3About Maces:\n&eStock.", "&3About Maces:\n&eOurs."),
+            "Guides.Maces.Section.1" to UpstreamTexts.Text(null, "&3Crushing:\n&eAdded."),
         ),
         "de" to mapOf(
             "Commands.XPGain.Maces" to UpstreamTexts.Text("Attacking Monsters", "Monster angreifen"),
             "Maces.SubSkill.Crush.Name" to UpstreamTexts.Text("Crush", "Zermalmen"),
+            "Maces.SubSkill.Crush.Stat" to UpstreamTexts.Text("Crush Damage", "Zermalmen Schaden"),
+            "Maces.SubSkill.Cripple.Stat" to UpstreamTexts.Text("Cripple Chance", "Lähmen Chance"),
+            "Maces.SubSkill.Cripple.Stat.Extra" to UpstreamTexts.Text(
+                "[[DARK_AQUA]]Cripple Duration: &e{0}s&a vs Players, &e{1}s&a vs Mobs.",
+                "&3Lähmen Dauer: &e{0}s&a gegen Spieler, &e{1}s&a gegen Monster.",
+            ),
+            "Crossbows.SubSkill.TrickShot.Stat" to UpstreamTexts.Text("Trick Shot Max Bounces", "Trickschuss Abpraller"),
+            "Crossbows.SubSkill.TrickShot.Stat.Extra" to UpstreamTexts.Text("Trick Shot Max Bounces: &a{0}", "Trickschuss Abpraller: &a{0}"),
             "Guides.Mining.Section.0" to UpstreamTexts.Text("&3Alt:\n&eAlter Text.", "&3Neu:\n&eUnser Text."),
         ),
     )
@@ -37,29 +47,69 @@ class UpstreamTextsTest {
 
     private fun shown(locale: Locale, key: String, file: String) = texts.apply(locale, key, colors(file))
 
+    /** LocaleLoader.getString as a server with [file]'s texts (as the file writes them) gives them: `!key!` for one it lacks. */
+    private fun loader(file: Map<String, String?>): (String) -> String = { key -> file[key]?.let(colors) ?: "!$key!" }
+
+    /** The guide's sections as McmmoSource.guideSections reads them, with ours where they apply. */
+    private fun guide(texts: UpstreamTexts, locale: Locale, skill: String, read: (String) -> String): List<String> {
+        val ours = texts.guide(locale, skill, read)
+        return (0 until 10).map { "Guides.$skill.Section.$it" }.map { ours[it] ?: read(it) }.takeWhile { !it.startsWith("!") }
+    }
+
+    private val stockMining = mapOf("Guides.Mining.Section.0" to "&3Old:\n&eStock text.", "Guides.Mining.Section.1" to "&3More:\n&eStock more.")
+    private val stockMaces = mapOf("Guides.Maces.Section.0" to "&3About Maces:\n&eStock.")
+
     @Test
     fun `mcMMO's stock text - ours`() {
-        assertEquals("§3New:\n§eOur text.", shown(Locale.US, "Guides.Mining.Section.0", "&3Old:\n&eStock text."))
-        assertEquals("§3Neu:\n§eUnser Text.", shown(Locale.GERMAN, "Guides.Mining.Section.0", "&3Alt:\n&eAlter Text."))
+        assertEquals(listOf("§3New:\n§eOur text.", "§3More:\n§eOur more."), guide(texts, Locale.US, "Mining", loader(stockMining)))
+        assertEquals(listOf("§3Neu:\n§eUnser Text."), guide(texts, Locale.GERMAN, "Mining", loader(mapOf("Guides.Mining.Section.0" to "&3Alt:\n&eAlter Text."))))
     }
 
     @Test
     fun `an admin's override - theirs`() {
-        assertEquals("§3Old:\n§eOur server's text.", shown(Locale.US, "Guides.Mining.Section.0", "&3Old:\n&eOur server's text."))
+        assertEquals("§3Mehr Text", shown(Locale.GERMAN, "Commands.XPGain.Maces", "&3Mehr Text"))
         // An override that only recolours the stock text is theirs too
-        assertEquals("§6Old:\n§eStock text.", shown(Locale.US, "Guides.Mining.Section.0", "&6Old:\n&eStock text."))
+        assertEquals("§6Attacking Monsters", shown(Locale.GERMAN, "Commands.XPGain.Maces", "&6Attacking Monsters"))
+    }
+
+    @Test
+    fun `an admin's override of one section keeps the whole guide theirs`() {
+        // A guide we replace: their section 0 and mcMMO's section 1, none of ours between them
+        val overridden = stockMining + ("Guides.Mining.Section.0" to "&3Old:\n&eOur server's text.")
+        assertEquals(listOf("§3Old:\n§eOur server's text.", "§3More:\n§eStock more."), guide(texts, Locale.US, "Mining", loader(overridden)))
+        // Only recoloured
+        val recoloured = stockMining + ("Guides.Mining.Section.1" to "&6More:\n&eStock more.")
+        assertEquals(listOf("§3Old:\n§eStock text.", "§6More:\n§eStock more."), guide(texts, Locale.US, "Mining", loader(recoloured)))
+        // A guide we extend: their section 0, and not our section 1 written to follow ours
+        val extended = mapOf("Guides.Maces.Section.0" to "&3About Maces:\n&eOur server's.")
+        assertEquals(listOf("§3About Maces:\n§eOur server's."), guide(texts, Locale.US, "Maces", loader(extended)))
+        // Or a section of their own where we add one
+        val added = stockMaces + ("Guides.Maces.Section.1" to "&3Ours:\n&eOur server's.")
+        assertEquals(listOf("§3About Maces:\n§eStock.", "§3Ours:\n§eOur server's."), guide(texts, Locale.US, "Maces", loader(added)))
     }
 
     @Test
     fun `mcMMO changed the text itself - theirs`() {
-        assertEquals("§3Old:\n§eA later mcMMO's text.", shown(Locale.US, "Guides.Mining.Section.0", "&3Old:\n&eA later mcMMO's text."))
+        val shipped = stockMining + ("Guides.Mining.Section.0" to "&3Old:\n&eA later mcMMO's text.")
+        assertEquals(listOf("§3Old:\n§eA later mcMMO's text.", "§3More:\n§eStock more."), guide(texts, Locale.US, "Mining", loader(shipped)))
         assertEquals("Mit Waffen angreifen", shown(Locale.GERMAN, "Commands.XPGain.Maces", "Mit Waffen angreifen"))
+        // A later mcMMO that ships fewer sections than ours: none of ours appended to its guide
+        val shorter = mapOf("Guides.Maces.Section.0" to "&3About Maces:\n&eShipped.")
+        assertEquals(listOf("§3About Maces:\n§eShipped."), guide(texts, Locale.US, "Maces", loader(shorter)))
     }
 
     @Test
-    fun `a key mcMMO has no text for - ours, until it has one`() {
-        assertEquals("§3About Maces:\n§eAdded.", texts.apply(Locale.US, "Guides.Maces.Section.1", "!Guides.Maces.Section.1!"))
-        assertEquals("§3About Maces:\n§eTheirs.", shown(Locale.US, "Guides.Maces.Section.1", "&3About Maces:\n&eTheirs."))
+    fun `a section mcMMO has no text for - ours, until it has one`() {
+        assertEquals(listOf("§3About Maces:\n§eOurs.", "§3Crushing:\n§eAdded."), guide(texts, Locale.US, "Maces", loader(stockMaces)))
+        val shipped = stockMaces + ("Guides.Maces.Section.1" to "&3Crushing:\n&eTheirs.")
+        assertEquals(listOf("§3About Maces:\n§eStock.", "§3Crushing:\n§eTheirs."), guide(texts, Locale.US, "Maces", loader(shipped)))
+    }
+
+    @Test
+    fun `a changed guide is settled before reading the sections mcMMO lacks`() {
+        val read = mutableListOf<String>()
+        texts.guide(Locale.US, "Maces") { read += it; loader(mapOf("Guides.Maces.Section.0" to "&3Changed"))(it) }
+        assertEquals(listOf("Guides.Maces.Section.0"), read)
     }
 
     @Test
@@ -68,28 +118,74 @@ class UpstreamTextsTest {
         assertEquals("Zermalmen", shown(Locale.GERMANY, "Maces.SubSkill.Crush.Name", "Crush"))
     }
 
+    private val stockStats = mapOf(
+        "Maces.SubSkill.Crush.Stat" to "Crush Damage",
+        "Maces.SubSkill.Cripple.Stat" to "Cripple Chance",
+        "Maces.SubSkill.Cripple.Stat.Extra" to "[[DARK_AQUA]]Cripple Duration: &e{0}s&a vs Players, &e{1}s&a vs Mobs.",
+        "Crossbows.SubSkill.TrickShot.Stat" to "Trick Shot Max Bounces",
+        "Crossbows.SubSkill.TrickShot.Stat.Extra" to "Trick Shot Max Bounces: &a{0}",
+    )
+
+    /** As SkillCommand.getStatMessage writes them: the label into `&3{0}: &a{1}`, a whole line into `&3{0}`. */
+    private val maces = listOf(
+        "§3Crush Damage: §a4.5",
+        "§3Cripple Chance: §a12.50%§7 (Lucky: 16.67%)",
+        "§3§3Cripple Duration: §e2s§a vs Players, §e4s§a vs Mobs.",
+        "§3Limit Break Max DMG: §a3",
+    )
+
     @Test
-    fun `a German name mcMMO has is kept, and the bundled table has none of them`() {
+    fun `stat labels and lines mcMMO shows stock - ours, with its values`() {
+        assertEquals(
+            listOf(
+                "§3Zermalmen Schaden: §a4.5",
+                "§3Lähmen Chance: §a12.50%§7 (Lucky: 16.67%)",
+                "§3§3Lähmen Dauer: §e2s§a gegen Spieler, §e4s§a gegen Monster.",
+                "§3Limit Break Max DMG: §a3",
+            ),
+            texts.stats(Locale.GERMAN, "Maces", maces, loader(stockStats)),
+        )
+        // A line that ends in a value takes the rest of the line with it; the label alone fits the same line
+        assertEquals(listOf("§3Trickschuss Abpraller: §a3§7 (+1)"), texts.stats(Locale.GERMAN, "Crossbows", listOf("§3Trick Shot Max Bounces: §a3§7 (+1)"), loader(stockStats)))
+    }
+
+    @Test
+    fun `stat lines - theirs where overridden, untouched for other skills and languages`() {
+        val recoloured = stockStats + ("Maces.SubSkill.Cripple.Stat.Extra" to "&bCripple Duration: &e{0}s&a vs Players, &e{1}s&a vs Mobs.")
+        assertEquals(maces[2], texts.stats(Locale.GERMAN, "Maces", maces, loader(recoloured))[2])
+        // mcMMO would write the admin's label into the line; ours isn't put in its place either way
+        val wucht = listOf("§3Wucht: §a4.5", maces[0])
+        assertEquals(wucht, texts.stats(Locale.GERMAN, "Maces", wucht, loader(stockStats + ("Maces.SubSkill.Crush.Stat" to "Wucht"))))
+        assertEquals(maces, texts.stats(Locale.FRENCH, "Maces", maces, loader(stockStats)))
+        assertEquals(maces, texts.stats(Locale.GERMAN, "Swords", maces, loader(stockStats)))
+        // Only at the start of a line, and only a whole label
+        val elsewhere = listOf("§3Bonus: §aCrush Damage", "§3Crush Damage Bonus: §a1")
+        assertEquals(elsewhere, texts.stats(Locale.GERMAN, "Maces", elsewhere, loader(stockStats)))
+    }
+
+    @Test
+    fun `a German name or stat label mcMMO has is kept, and the bundled table has none of them`() {
         assertEquals("Bergung", shown(Locale.GERMAN, "Overhaul.Name.Salvage", "Bergung"))
-        val names = UpstreamTexts.bundled("de").filterKeys(::isName)
-        assertTrue(names.isNotEmpty())
-        // Each name the table brings is one mcMMO 2.3.002 has no German for: its stock is the English it falls back to
-        assertEquals(emptyList(), names.keys.filter { de.containsKey(it) }, "names mcMMO has in German")
-        assertEquals(emptyList(), names.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList())
-        // And the English table brings no name in place of one mcMMO has
-        assertEquals(emptyList(), UpstreamTexts.bundled("en_US").filterKeys(::isName).keys.filter { en.containsKey(it) })
+        val labels = UpstreamTexts.bundled("de").filterKeys { isName(it) || kind(it) == "stat" }
+        assertTrue(labels.keys.any(::isName) && labels.keys.any { kind(it) == "stat" })
+        // Each one the table brings is one mcMMO 2.3.002 has no German for: its stock is the English it falls back to
+        assertEquals(emptyList(), labels.keys.filter { de.containsKey(it) }, "names mcMMO has in German")
+        assertEquals(emptyList(), labels.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList())
+        // And the English table brings none in place of one mcMMO has
+        assertEquals(emptyList(), UpstreamTexts.bundled("en_US").filterKeys { isName(it) || kind(it) == "stat" }.keys.filter { en.containsKey(it) })
     }
 
     @Test
     fun `other languages are untouched, even where mcMMO falls back to the English stock`() {
         for (locale in listOf(Locale.FRENCH, Locale.of("pt", "BR"), Locale.JAPAN, Locale.of("cy"))) {
-            assertEquals("§3Old:\n§eStock text.", shown(locale, "Guides.Mining.Section.0", "&3Old:\n&eStock text."), "$locale")
+            assertEquals(listOf("§3Old:\n§eStock text.", "§3More:\n§eStock more."), guide(texts, locale, "Mining", loader(stockMining)), "$locale")
             assertEquals("Attacking Monsters", shown(locale, "Commands.XPGain.Maces", "Attacking Monsters"), "$locale")
+            assertEquals(maces, texts.stats(locale, "Maces", maces, loader(stockStats)), "$locale")
         }
         val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
-        for ((key, text) in UpstreamTexts.bundled("en_US")) {
-            val stock = text.stock?.let(colors) ?: "!$key!"
-            assertEquals(stock, bundled.apply(Locale.FRENCH, key, stock), key)
+        val english = UpstreamTexts.bundled("en_US")
+        for (skill in english.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }.toSet()) {
+            assertEquals(emptyMap(), bundled.guide(Locale.FRENCH, skill) { key -> english[key]?.stock?.let(colors) ?: "!$key!" }, skill)
         }
     }
 
@@ -97,9 +193,8 @@ class UpstreamTextsTest {
     fun `mcMMO 2_2 - none, from 2_3_000 the bundled tables`() {
         for (version in listOf("2.2.040", "2.2.054", "2.2.999")) assertNull(UpstreamTexts.forMcmmo(version, colors), version)
         for (version in listOf("2.3.000", "2.3.002", "2.4.000")) assertNotNull(UpstreamTexts.forMcmmo(version, colors), version)
-        val key = UpstreamTexts.bundled("en_US").entries.first { it.value.stock != null }
-        val stock = colors(key.value.stock!!)
-        assertEquals(colors(key.value.ours), UpstreamTexts.forMcmmo("2.3.002", colors)!!.apply(Locale.US, key.key, stock))
+        val guide = UpstreamTexts.forMcmmo("2.3.002", colors)!!.guide(Locale.US, "Mining") { key -> en.getProperty(key)?.let(colors) ?: "!$key!" }
+        assertEquals(colors(UpstreamTexts.bundled("en_US").getValue("Guides.Mining.Section.0").ours), guide["Guides.Mining.Section.0"])
     }
 
     @Test
@@ -125,17 +220,29 @@ class UpstreamTextsTest {
             val own = if (language == "de") de else en
             val table = UpstreamTexts.bundled(language)
             assertTrue(table.isNotEmpty(), language)
+            // What LocaleLoader.getString gives on a server without overrides
+            val loader = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!" }
             for ((key, text) in table) {
                 val shipped = own.getProperty(key) ?: en.getProperty(key)
                 assertEquals(shipped, text.stock, "$language $key")
-                // What LocaleLoader.getString gives for it on a server without overrides
-                val current = shipped?.let(colors) ?: "!$key!"
-                assertEquals(colors(text.ours), bundled.apply(locale, key, current), "$language $key")
+                val ours = colors(text.ours)
+                when (kind(key)) {
+                    "guide" -> assertEquals(ours, bundled.guide(locale, key.split('.')[1], loader)[key], "$language $key")
+                    // The line mcMMO writes: a label into its template, a line with its values in place
+                    "stat" -> {
+                        val values = listOf("7", "8", "9")
+                        fun fill(text: String) = Regex("\\{(\\d+)}").replace(text) { values[it.groupValues[1].toInt()] }
+                        val (line, expected) = if ('{' in shipped!!) "§3" + fill(colors(shipped)) to "§3" + fill(ours)
+                        else "§3${colors(shipped)}: §a7" to "§3$ours: §a7"
+                        assertEquals(listOf(expected), bundled.stats(locale, key.substringBefore('.'), listOf(line), loader), "$language $key")
+                    }
+                    else -> assertEquals(ours, bundled.apply(locale, key, loader(key)), "$language $key")
+                }
                 if (read(key)) counts.merge("$language ${kind(key)}", 1) { a, b -> a + b } else unread += key
             }
         }
         println("Applied on mcMMO 2.3.002, by language and kind: $counts; keys of sub-skills 2.3.002 doesn't have: $unread")
-        assertEquals(setOf("de description", "de guide", "de name", "en_US guide"), counts.keys)
+        assertEquals(setOf("de description", "de guide", "de name", "de stat", "en_US guide"), counts.keys)
     }
 
     @Test
@@ -168,10 +275,10 @@ class UpstreamTextsTest {
             val own = if (language == "de") de else en
             val skills = UpstreamTexts.bundled(language).keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }.toSet()
             for (skill in skills) {
-                val sections = (0 until 10).map { i ->
-                    val key = "Guides.$skill.Section.$i"
-                    bundled.apply(locale, key, (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!")
-                }
+                val loader = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!" }
+                val ours = bundled.guide(locale, skill, loader)
+                assertTrue(ours.isNotEmpty(), "$language $skill")
+                val sections = (0 until 10).map { "Guides.$skill.Section.$it" }.map { ours[it] ?: loader(it) }
                 val shown = sections.takeWhile { !it.startsWith("!") }
                 assertTrue(shown.isNotEmpty(), "$language $skill")
                 assertTrue(sections.drop(shown.size).all { it.startsWith("!") }, "$language $skill has a gap after section ${shown.size - 1}")
@@ -210,7 +317,7 @@ class UpstreamTextsTest {
             }.toSet()
 
         /** Whether the menus read [key] on mcMMO 2.3.002: a sub-skill's only where it has the sub-skill. */
-        fun read(key: String): Boolean = ".SubSkill." !in key || key.substringBeforeLast('.') in subSkills
+        fun read(key: String): Boolean = ".SubSkill." !in key || key.split('.').take(3).joinToString(".") in subSkills
 
         fun isName(key: String) = key.startsWith("Overhaul.Name.") || (".SubSkill." in key && key.endsWith(".Name"))
 
@@ -219,6 +326,7 @@ class UpstreamTextsTest {
             key.matches(Regex("Guides\\.[A-Z][a-z]+\\.Section\\.\\d+")) -> "guide"
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Description")) || key.matches(Regex("Commands\\.XPGain\\.[A-Z][a-z]+")) -> "description"
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Name")) || key.matches(Regex("Overhaul\\.Name\\.[A-Z][a-z]+")) -> "name"
+            key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Stat(\\.[A-Za-z0-9]+)?")) -> "stat"
             else -> null
         }
     }

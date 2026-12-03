@@ -30,27 +30,63 @@ public class Generate {
 
     static final String LOCALES = "src/main/resources/locale/";
 
-    /** [branch] holds every pull request of the language; [contains] are branches it is built on, checked to be in it. */
-    record Language(String name, String branch, List<String> contains, String pullRequests) {}
+    /**
+     * [branch] holds every pull request of the language; [contains] are branches it is built on, checked to be in it.
+     * [base] is the mcMMO commit the branch is compared with: its texts are the stock ones, for German its English too.
+     * Each language has its own, so that when mcMMO ships one language's pull request, the other's branch is rebased
+     * onto that release and its base moves with it, while the first is deleted.
+     */
+    record Language(String name, String branch, List<String> contains, String base, String pullRequests) {}
 
     static final List<Language> LANGUAGES = List.of(
-        new Language("en_US", "guide-fixes", List.of(), "mcMMO-Dev/mcMMO#5358 (guide-fixes)"),
-        new Language("de", "german-guides", List.of("german-translation"),
+        new Language("en_US", "guide-fixes", List.of(), BASE, "mcMMO-Dev/mcMMO#5358 (guide-fixes)"),
+        new Language("de", "german-guides", List.of("german-translation"), BASE,
             "mcMMO-Dev/mcMMO#5357 (german-translation) and #5359 (german-guides, on top of it)"));
 
-    enum Kind { GUIDE, DESCRIPTION, NAME }
+    enum Kind { GUIDE, DESCRIPTION, NAME, STAT }
+
+    /** A stat line's placeholders: plain {n}, each once, which UpstreamTexts matches in mcMMO's line and fills in ours. */
+    static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d+)}");
 
     /**
      * The keys the menus show (McmmoSource): guide sections, ability descriptions and the XP-gain line, skill and ability
-     * names. Everything else a pull request changes (chat, headers, stat lines mcMMO writes itself) is left out. The
-     * frame's words (Words, the refusals) are short labels mcMMO has in both languages, so the rule for names would never
-     * fill them.
+     * names, and the labels and lines of a skill page's stats (mcMMO writes those lines itself; UpstreamTexts finds its
+     * stock text in them). Everything else a pull request changes (chat, headers) is left out. The frame's words (Words,
+     * the refusals) are short labels mcMMO has in both languages, so the rule for names would never fill them.
      */
     static Kind kind(String key) {
         if (key.matches("Guides\\.[A-Z][a-z]+\\.Section\\.\\d+")) return Kind.GUIDE;
         if (key.matches("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Description") || key.matches("Commands\\.XPGain\\.[A-Z][a-z]+")) return Kind.DESCRIPTION;
         if (key.matches("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Name") || key.matches("Overhaul\\.Name\\.[A-Z][a-z]+")) return Kind.NAME;
+        if (key.matches("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Stat(\\.[A-Za-z0-9]+)?")) return Kind.STAT;
         return null;
+    }
+
+    static final Pattern SUB_SKILL = Pattern.compile("([A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+)\\..+");
+
+    /** A sub-skill's key root (Swords.SubSkill.Rupture), or null for another key. */
+    static String subSkill(String key) {
+        Matcher matcher = SUB_SKILL.matcher(key);
+        return matcher.matches() ? matcher.group(1) : null;
+    }
+
+    /** Why UpstreamTexts couldn't swap [ours] in for [stock] in a stat line, or null. */
+    static String statProblem(String stock, String ours) {
+        if (stock == null) return "mcMMO has no text to find in its line";
+        if (stock.contains("'") || ours.contains("'")) return "an apostrophe, which MessageFormat would drop";
+        List<String> inStock = placeholders(stock), inOurs = placeholders(ours);
+        if (inStock.size() != new TreeSet<>(inStock).size()) return "a placeholder twice";
+        if (!new TreeSet<>(inStock).equals(new TreeSet<>(inOurs))) return "other placeholders than mcMMO's";
+        String rest = PLACEHOLDER.matcher(stock + ours).replaceAll("");
+        if (rest.contains("{") || rest.contains("}")) return "a placeholder other than {n}";
+        return null;
+    }
+
+    static List<String> placeholders(String text) {
+        List<String> found = new ArrayList<>();
+        Matcher matcher = PLACEHOLDER.matcher(text);
+        while (matcher.find()) found.add(matcher.group(1));
+        return found;
     }
 
     record Entry(String key, Kind kind, String stock, boolean englishStock, String ours) {}
@@ -71,11 +107,10 @@ public class Generate {
         Path out = findRoot().resolve("src/main/resources/upstream");
         Files.createDirectories(out);
 
-        String base = git("rev-parse", "--short=9", BASE + "^{commit}").trim();
-        String baseDate = git("show", "-s", "--format=%cs", base).trim();
-        Properties baseEnglish = read(base, "en_US");
-
         for (Language language : LANGUAGES) {
+            String base = git("rev-parse", "--short=9", language.base() + "^{commit}").trim();
+            String baseDate = git("show", "-s", "--format=%cs", base).trim();
+            Properties baseEnglish = read(base, "en_US");
             String branch = remote + "/" + language.branch();
             String head = git("rev-parse", "--short=9", branch + "^{commit}").trim();
             requireAncestor(base, branch);
@@ -87,10 +122,18 @@ public class Generate {
 
             List<Entry> entries = new ArrayList<>();
             List<String> keptNames = new ArrayList<>();
+            List<String> skippedStats = new ArrayList<>();
             List<String> removed = new ArrayList<>();
             TreeSet<String> keys = new TreeSet<>(NATURAL);
             keys.addAll(before.stringPropertyNames());
             keys.addAll(after.stringPropertyNames());
+            // Sub-skills the pull request renames where mcMMO has its own name, which the menus keep
+            List<String> renamed = new ArrayList<>();
+            for (String key : keys) {
+                String name = before.getProperty(key);
+                if (kind(key) == Kind.NAME && subSkill(key) != null && name != null && after.getProperty(key) != null
+                    && !name.equals(after.getProperty(key))) renamed.add(subSkill(key));
+            }
             for (String key : keys) {
                 Kind kind = kind(key);
                 if (kind == null || Objects.equals(before.getProperty(key), after.getProperty(key))) continue;
@@ -102,9 +145,18 @@ public class Generate {
                 String own = before.getProperty(key);
                 // What mcMMO shows for the key: its own, else (LocaleLoader) its English, else nothing
                 String stock = own != null ? own : english ? null : baseEnglish.getProperty(key);
-                // Names only where mcMMO has none in this language: chat keeps using mcMMO's, and so does the menu
-                if (kind == Kind.NAME && own != null) {
+                // Names and stat labels only where mcMMO has none in this language: chat keeps using mcMMO's, and so
+                // does the menu. A stat line names its ability, so it follows the name.
+                if ((kind == Kind.NAME || kind == Kind.STAT) && own != null) {
                     keptNames.add(key);
+                    continue;
+                }
+                // A stat line of ours would call the ability by the pull request's name, not the one the menu shows
+                String problem = kind != Kind.STAT ? null
+                    : renamed.contains(subSkill(key)) ? "it names the ability as the pull request renames it, mcMMO's name is kept"
+                    : statProblem(stock, ours);
+                if (problem != null) {
+                    skippedStats.add(key + " (" + problem + ")");
                     continue;
                 }
                 entries.add(new Entry(key, kind, stock, own == null && stock != null, ours));
@@ -116,7 +168,8 @@ public class Generate {
             verify(file, entries);
 
             System.out.printf("%s: %d entries (%s), from %s %s%n", language.name(), entries.size(), counts(entries), branch, head);
-            if (!keptNames.isEmpty()) System.out.printf("  names mcMMO has, left as they are: %s%n", keptNames);
+            if (!keptNames.isEmpty()) System.out.printf("  names and stats mcMMO has, left as they are: %s%n", keptNames);
+            if (!skippedStats.isEmpty()) System.out.printf("  stat lines left out: %s%n", skippedStats);
             if (!removed.isEmpty()) System.out.printf("  removed by the pull request, left as mcMMO has them: %s%n", removed);
         }
     }
@@ -138,7 +191,11 @@ public class Generate {
         out.append("#\n");
         out.append("# stock.<key>: what mcMMO shows for the key, which the pull request changes. No stock line: mcMMO has no text for it.\n");
         out.append("# ours.<key>: the pull request's text. The menus show it where mcMMO still shows its stock text (UpstreamTexts).\n");
-        out.append("# Delete this file once mcMMO ships the pull requests: their texts then differ from stock and ours is no longer shown.\n");
+        out.append("# Delete this file once mcMMO ships these pull requests: their texts then differ from stock and ours is no longer shown.\n");
+        if (!language.name().equals("en_US")) {
+            out.append("# Where mcMMO has no text in this language, stock is its English: if mcMMO ships the English pull request first,\n");
+            out.append("# rebase this one onto that release, set its base to it and run the script again (README).\n");
+        }
         for (Entry entry : entries) {
             out.append('\n');
             if (entry.englishStock()) out.append("# mcMMO has no text in this language: its stock is mcMMO's English\n");
