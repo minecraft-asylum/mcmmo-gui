@@ -1,5 +1,7 @@
 package de.devsylum.mcmmogui.update
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.IOException
 import java.net.ConnectException
 import java.net.URI
@@ -98,6 +100,38 @@ class UpdateSourcesTest {
         // An external download is no file to verify
         val external = hangar.replace("\"downloadUrl\": \"https://hangarcdn.papermc.io/plugins/minoneer/mcMMO-GUI/versions/1.2.0/PAPER/mcMMO-GUI-1.2.0.jar\"", "\"downloadUrl\": null")
         assertNull(Release.parseHangar(external)!!.first().file)
+    }
+
+    @Test
+    fun `Hangar's channels, platforms and missing Paper versions`() {
+        val newest = { edit: (JsonObject) -> Unit ->
+            val json = JsonParser.parseString(hangar).asJsonObject
+            edit(json.getAsJsonArray("result")[0].asJsonObject)
+            json.toString()
+        }
+        val original = Release.parseHangar(hangar)!!
+        // A newer snapshot is no update
+        val snapshot = Release.parseHangar(JsonParser.parseString(hangar).asJsonObject.also { json ->
+            val result = json.getAsJsonArray("result")
+            val copy = result[0].deepCopy().asJsonObject
+            copy.addProperty("name", "1.3.0")
+            copy.getAsJsonObject("channel").addProperty("name", "Snapshot")
+            result.asList().add(0, copy)
+        }.toString())!!
+        assertEquals(listOf("1.3.0", "1.2.0", "1.1.0", "1.0.0"), snapshot.map { it.version })
+        assertEquals("snapshot", snapshot.first().type)
+        assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", snapshot).update?.version)
+        assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", snapshot).newest?.version)
+        // Another platform changes nothing
+        val velocity = Release.parseHangar(newest {
+            it.getAsJsonObject("platformDependencies").add("VELOCITY", JsonParser.parseString("[\"3.4\"]"))
+            it.getAsJsonObject("downloads").add("VELOCITY", JsonParser.parseString(
+                "{\"fileInfo\": {\"name\": \"v.jar\", \"sha256Hash\": \"00\"}, \"downloadUrl\": \"https://hangarcdn.papermc.io/v.jar\"}"))
+        })!!
+        assertEquals(original, velocity)
+        // No Paper versions listed: left out
+        val noPaper = Release.parseHangar(newest { it.getAsJsonObject("platformDependencies").remove("PAPER") })!!
+        assertEquals(listOf("1.1.0", "1.0.0"), noPaper.map { it.version })
     }
 
     @Test

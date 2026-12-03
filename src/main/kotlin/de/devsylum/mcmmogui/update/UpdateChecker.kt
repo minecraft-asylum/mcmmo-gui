@@ -184,7 +184,8 @@ class UpdateChecker(
         const val PERMISSION = "mcmmo-gui.update"
         const val ARGUMENT = "update"
         private val MODRINTH = URI.create("https://api.modrinth.com/v2/project/${Release.PROJECT}/version")
-        private val HANGAR = URI.create("https://hangar.papermc.io/api/v1/projects/minoneer/mcMMO-GUI/versions?limit=25")
+        // Newest first; one page of releases is plenty, since only the newest that fits matters
+        private val HANGAR = URI.create("https://hangar.papermc.io/api/v1/projects/minoneer/mcMMO-GUI/versions?channel=Release&limit=25")
         private val TIMEOUT: Duration = Duration.ofSeconds(10)
         val INTERVAL: Duration = Duration.ofHours(12)
 
