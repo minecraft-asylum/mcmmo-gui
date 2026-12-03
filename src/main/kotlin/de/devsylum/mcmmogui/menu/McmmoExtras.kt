@@ -89,7 +89,7 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
         }
     }
 
-    private fun subName(sub: SubSkillType): String = Legacy.strip(sub.localeName).trim()
+    private fun subName(sub: SubSkillType): String = source.name(sub)
 
     /**
      * As FishingCommand reads its drop-rate line: getItemDropRate at the player's loot tier, so the two agree. Below
