@@ -17,7 +17,7 @@ updates:
   # Ask Modrinth for new versions at startup and every 12 hours, and tell the console and players with
   # mcmmo-gui.update when they join.
   check: true
-  # Download a new release of the running major version into plugins/update, checked against Modrinth's SHA-512.
+  # Download a new release of the running major version into plugins/update, checked against its listed checksum.
   auto-update: false
   # How long a version must have been out before it is downloaded, so a bad release can be pulled first.
   auto-update-delay: 3d

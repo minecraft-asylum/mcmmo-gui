@@ -3,7 +3,11 @@ package de.devsylum.mcmmogui.update
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.HexFormat
 
 data class Release(
     val version: String,
@@ -13,34 +17,47 @@ data class Release(
     val gameVersions: List<String>,
     val loaders: List<String>,
     val file: File?,
+    val page: String,
 ) {
-    data class File(val url: String, val filename: String, val sha512: String)
-
-    val page: String get() = "$PROJECT_PAGE/version/$version"
+    /** [algorithm] as [MessageDigest] names it: Modrinth gives SHA-512, Hangar SHA-256. */
+    data class File(val url: String, val filename: String, val algorithm: String, val hash: String) {
+        fun matches(path: Path): Boolean =
+            HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(Files.readAllBytes(path))).equals(hash, ignoreCase = true)
+    }
 
     companion object {
         const val PROJECT = "mcmmo-gui"
         const val PROJECT_PAGE = "https://modrinth.com/plugin/$PROJECT"
+        private const val HANGAR_PAGE = "https://hangar.papermc.io/minoneer/mcMMO-GUI"
 
-        /** Where an admin is sent when the check can't reach Modrinth. SpigotMC until Modrinth lists the project. */
+        /** Where an admin is sent when the check fails. SpigotMC until Modrinth lists the project. */
         const val DOWNLOAD_PAGE = "https://www.spigotmc.org/resources/mcmmo-gui.141036/"
 
-        /** Entries missing a field are left out; null for a body that is no list. */
+        /** Modrinth's version list. Entries missing a field are left out; null for a body that is no list. */
         fun parseList(body: String): List<Release>? {
-            val json = try {
-                JsonParser.parseString(body)
-            } catch (_: Exception) {
-                return null
-            }
+            val json = parse(body) ?: return null
             if (!json.isJsonArray) return null
-            return json.asJsonArray.mapNotNull { (it as? JsonObject)?.let(::parse) }
+            return json.asJsonArray.mapNotNull { (it as? JsonObject)?.let(::modrinth) }
         }
 
-        private fun parse(json: JsonObject): Release? {
+        /** Hangar's version list, the same way. */
+        fun parseHangar(body: String): List<Release>? {
+            val result = (parse(body) as? JsonObject)?.get("result")?.takeIf { it.isJsonArray } ?: return null
+            return result.asJsonArray.mapNotNull { (it as? JsonObject)?.let(::hangar) }
+        }
+
+        private fun parse(body: String): JsonElement? = try {
+            JsonParser.parseString(body)
+        } catch (_: Exception) {
+            null
+        }
+
+        private fun modrinth(json: JsonObject): Release? {
             val version = json.string("version_number") ?: return null
             val type = json.string("version_type") ?: return null
-            val published = json.string("date_published")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-            return Release(version, type, published, json.strings("game_versions") ?: return null, json.strings("loaders") ?: return null, primary(json))
+            val published = json.instant("date_published") ?: return null
+            return Release(version, type, published, json.strings("game_versions") ?: return null, json.strings("loaders") ?: return null,
+                primary(json), "$PROJECT_PAGE/version/$version")
         }
 
         // Modrinth takes the first file as the primary one when none is marked
@@ -51,13 +68,29 @@ data class Release(
                 val url = file.string("url") ?: return@mapNotNull null
                 val name = file.string("filename") ?: return@mapNotNull null
                 val sha512 = (file.get("hashes") as? JsonObject)?.string("sha512") ?: return@mapNotNull null
-                (file.get("primary")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) to File(url, name, sha512)
+                (file.get("primary")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) to File(url, name, "SHA-512", sha512)
             }
             return (parsed.firstOrNull { it.first } ?: parsed.firstOrNull())?.second
         }
 
+        /** Hangar lists the jar under PAPER only; it is the same jar for Spigot. */
+        private fun hangar(json: JsonObject): Release? {
+            val version = json.string("name") ?: return null
+            val channel = (json.get("channel") as? JsonObject)?.string("name") ?: return null
+            val published = json.instant("createdAt") ?: return null
+            val minecraft = (json.get("platformDependencies") as? JsonObject)?.strings("PAPER") ?: return null
+            val paper = (json.get("downloads") as? JsonObject)?.get("PAPER") as? JsonObject
+            val info = paper?.get("fileInfo") as? JsonObject
+            val file = paper?.string("downloadUrl")?.let { url ->
+                File(url, info?.string("name") ?: return@let null, "SHA-256", info.string("sha256Hash") ?: return@let null)
+            }
+            return Release(version, channel.lowercase(), published, minecraft, listOf("paper", "spigot"), file, "$HANGAR_PAGE/versions/$version")
+        }
+
         private fun JsonObject.string(name: String): String? =
             get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+        private fun JsonObject.instant(name: String): Instant? = string(name)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
         private fun JsonObject.strings(name: String): List<String>? =
             get(name)?.takeIf(JsonElement::isJsonArray)?.asJsonArray?.mapNotNull { it.takeIf { e -> e.isJsonPrimitive }?.asString }
