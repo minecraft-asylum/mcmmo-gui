@@ -1,10 +1,11 @@
 // Regenerates src/main/resources/upstream/: the texts of our open pull requests on mcMMO, which the menus show while
 // mcMMO still shows its stock text for a key (UpstreamTexts.kt). See README.md next to this file.
 //
-//   java scripts/upstream-texts/Generate.java <mcMMO clone> [--remote origin]
+//   java scripts/upstream-texts/Generate.java <mcMMO clone> [--remote origin] [--local]
 //
 // The clone needs the pull requests' branches under <remote>/ (minoneer/mcMMO) and their base commit. It is only
-// read. java.util.Properties reads the files, as mcMMO's ResourceBundle does.
+// read. java.util.Properties reads the files, as mcMMO's ResourceBundle does. --local reads the clone's own branches
+// instead, for commits not pushed yet: only where each holds all of <remote>/<branch>, and the files say so.
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -44,6 +45,77 @@ public class Generate {
             "mcMMO-Dev/mcMMO#5357 (german-translation) and #5359 (german-guides, on top of it)"));
 
     enum Kind { GUIDE, DESCRIPTION, NAME, STAT }
+
+    /**
+     * Where the pull request renames something mcMMO already has a name for in that language (Salvage's Bergung, which it
+     * calls Verwertung), the menus keep mcMMO's name, and so do the texts we bundle: a page never shows one name in its
+     * title and another in its text. Each place a bundled text of the pull request uses such a name is changed here, by
+     * hand and reviewed with its sentence, since a name of another gender or one without an article changes the words
+     * around it. [from] occurs exactly [times] in the pull request's text for [key] and is replaced there.
+     *
+     * The script stops when an adjustment no longer applies (the pull request changed that text: read it again and
+     * adjust), when a bundled text still uses a renamed name (the renames are found from the name keys, not listed
+     * here), and when an adjustment's key isn't bundled. A text that is mcMMO's own once adjusted is left out. A stat
+     * line of a renamed ability is bundled only with an adjustment. The pull requests themselves keep their names;
+     * once mcMMO ships them, its texts differ from stock and take over.
+     */
+    record Adjustment(String language, String key, String from, String to, int times) {
+        Adjustment(String language, String key, String from, String to) {
+            this(language, key, from, to, 1);
+        }
+    }
+
+    static final List<Adjustment> ADJUSTMENTS = List.of(
+        // Fishing: Superangel (die), not Meisterangler (der); Fischers-Diät, as Hylian Glück without an article
+        new Adjustment("de", "Guides.Fishing.Section.3", "Wie funktioniert Meisterangler?", "Wie funktioniert die Superangel?"),
+        new Adjustment("de", "Guides.Fishing.Section.5", "Wie funktioniert die Fischermahlzeit?", "Wie funktioniert Fischers-Diät?"),
+        // Mining: Superbrecher, as mcMMO writes the ability and its stat line
+        new Adjustment("de", "Guides.Mining.Section.2", "Super-Brecher", "Superbrecher", 2),
+        new Adjustment("de", "Guides.Mining.Section.3", "Super-Brecher", "Superbrecher", 2),
+        // Salvage: the skill is Bergung (die, as Verwertung); the action stays verwerten, as in mcMMO's own texts
+        new Adjustment("de", "Guides.Salvage.Section.0", "Verwertung", "Bergung", 2),
+        new Adjustment("de", "Guides.Salvage.Section.4", "Magische Verwertung", "Magische Bergung"),
+        new Adjustment("de", "Salvage.SubSkill.ScrapCollector.Description", "Eine perfekte Verwertung erfordert", "Perfektes Verwerten erfordert"),
+        new Adjustment("de", "Salvage.SubSkill.UnderstandingTheArt.Description", "Aspekten der Verwertung.", "Aspekten der Bergung."),
+        // Smelting: mcMMO calls its passive Die Kunst des Bergbaus (die Kunst, genitive as before)
+        new Adjustment("de", "Guides.Smelting.Section.1", "Die Kunst des\n&eSchmelzens", "Die Kunst des\n&eBergbaus"),
+        new Adjustment("de", "Guides.Smelting.Section.4", "Kunst des Schmelzens", "Kunst des Bergbaus", 2),
+        // Swords: Rupture is Entzweiung (die, as Blutung); bluten as a verb stays
+        new Adjustment("de", "Guides.Swords.Section.1", "und können Blutung bekommen.", "und können von Entzweiung getroffen werden."),
+        new Adjustment("de", "Guides.Swords.Section.3", "Blutung", "Entzweiung", 4),
+        new Adjustment("de", "Swords.SubSkill.SerratedStrikes.Description", "Chance auf Blutung!", "Chance auf Entzweiung!"),
+        new Adjustment("de", "Swords.SubSkill.Rupture.Stat.TickDamage", "&3Blutung, Schaden je Tick:", "&3Entzweiung, Schaden je Tick:"),
+        new Adjustment("de", "Swords.SubSkill.Rupture.Stat.ExplosionDamage", "&3Blutung, Explosionsschaden:", "&3Entzweiung, Explosionsschaden:"));
+
+    static String adjusted(Language language, String key, String ours) {
+        for (Adjustment adjustment : ADJUSTMENTS) {
+            if (!adjustment.language().equals(language.name()) || !adjustment.key().equals(key)) continue;
+            int found = occurrences(ours, adjustment.from());
+            if (found != adjustment.times()) {
+                throw new IllegalStateException(language.name() + " " + key + ": \"" + adjustment.from() + "\" occurs " + found
+                    + " times, not " + adjustment.times() + ". The pull request changed this text: review it and ADJUSTMENTS.");
+            }
+            ours = ours.replace(adjustment.from(), adjustment.to());
+        }
+        return ours;
+    }
+
+    static boolean isAdjusted(Language language, String key) {
+        return ADJUSTMENTS.stream().anyMatch(a -> a.language().equals(language.name()) && a.key().equals(key));
+    }
+
+    static int occurrences(String text, String part) {
+        int count = 0;
+        for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + part.length())) count++;
+        return count;
+    }
+
+    /** [name] as a word of [text], read without colour codes and line breaks; a leading article is left out of the name. */
+    static boolean names(String text, String name) {
+        String plain = text.replaceAll("&[0-9a-fk-or]|\\[\\[[A-Z_]+]]", "").replaceAll("\\s+", " ");
+        String word = name.replaceFirst("^(Die|Der|Das) ", "");
+        return Pattern.compile("(?<!\\p{L})" + Pattern.quote(word) + "(?!\\p{L})").matcher(plain).find();
+    }
 
     /** A stat line's placeholders: plain {n}, each once, which UpstreamTexts matches in mcMMO's line and fills in ours. */
     static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d+)}");
@@ -89,10 +161,31 @@ public class Generate {
         return found;
     }
 
-    record Entry(String key, Kind kind, String stock, boolean englishStock, String ours) {}
+    record Entry(String key, Kind kind, String stock, boolean englishStock, String ours, boolean adjusted) {}
 
     static Path clone;
     static String remote = "origin";
+    /** Read the clone's own branches (refs/heads) instead of <remote>'s. */
+    static boolean local = false;
+
+    /** The ref [branch] is read from: fully qualified, so a tag or another remote of that name is never taken. */
+    static String ref(String branch) {
+        return local ? "refs/heads/" + branch : "refs/remotes/" + remote + "/" + branch;
+    }
+
+    /**
+     * With --local: [branch] must hold everything <remote>/[branch] has, so a stale local branch is never read; returns
+     * how many of its commits <remote> doesn't have yet. Without: 0.
+     */
+    static int unpushed(String branch) throws IOException, InterruptedException {
+        if (!local) return 0;
+        String pushed = "refs/remotes/" + remote + "/" + branch;
+        git("rev-parse", "--verify", "--quiet", pushed + "^{commit}");
+        if (!isAncestor(pushed, ref(branch))) {
+            throw new IllegalStateException(ref(branch) + " lacks commits of " + pushed + ": pull or rebase it first, or read " + remote);
+        }
+        return Integer.parseInt(git("rev-list", "--count", pushed + ".." + ref(branch)).trim());
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1) {
@@ -102,6 +195,7 @@ public class Generate {
         clone = Path.of(args[0]);
         for (int i = 1; i < args.length; i++) {
             if (args[i].equals("--remote")) remote = args[++i];
+            else if (args[i].equals("--local")) local = true;
             else throw new IllegalArgumentException(args[i]);
         }
         Path out = findRoot().resolve("src/main/resources/upstream");
@@ -111,10 +205,14 @@ public class Generate {
             String base = git("rev-parse", "--short=9", language.base() + "^{commit}").trim();
             String baseDate = git("show", "-s", "--format=%cs", base).trim();
             Properties baseEnglish = read(base, "en_US");
-            String branch = remote + "/" + language.branch();
+            String branch = ref(language.branch());
             String head = git("rev-parse", "--short=9", branch + "^{commit}").trim();
             requireAncestor(base, branch);
-            for (String inner : language.contains()) requireAncestor(remote + "/" + inner, branch);
+            int unpushed = unpushed(language.branch());
+            for (String inner : language.contains()) {
+                requireAncestor(ref(inner), branch);
+                unpushed(inner);
+            }
 
             Properties before = read(base, language.name());
             Properties after = read(head, language.name());
@@ -124,15 +222,20 @@ public class Generate {
             List<String> keptNames = new ArrayList<>();
             List<String> skippedStats = new ArrayList<>();
             List<String> removed = new ArrayList<>();
+            List<String> sameAsStock = new ArrayList<>();
+            List<String> adjustedKeys = new ArrayList<>();
             TreeSet<String> keys = new TreeSet<>(NATURAL);
             keys.addAll(before.stringPropertyNames());
             keys.addAll(after.stringPropertyNames());
-            // Sub-skills the pull request renames where mcMMO has its own name, which the menus keep
+            // Names the pull request gives what mcMMO already has a name for (which the menus keep), and their sub-skills
+            Map<String, String> renames = new LinkedHashMap<>();
             List<String> renamed = new ArrayList<>();
             for (String key : keys) {
                 String name = before.getProperty(key);
-                if (kind(key) == Kind.NAME && subSkill(key) != null && name != null && after.getProperty(key) != null
-                    && !name.equals(after.getProperty(key))) renamed.add(subSkill(key));
+                if (kind(key) == Kind.NAME && name != null && after.getProperty(key) != null && !name.equals(after.getProperty(key))) {
+                    renames.put(after.getProperty(key), name);
+                    if (subSkill(key) != null) renamed.add(subSkill(key));
+                }
             }
             for (String key : keys) {
                 Kind kind = kind(key);
@@ -142,6 +245,8 @@ public class Generate {
                     removed.add(key);
                     continue;
                 }
+                if (isAdjusted(language, key)) adjustedKeys.add(key);
+                ours = adjusted(language, key, ours);
                 String own = before.getProperty(key);
                 // What mcMMO shows for the key: its own, else (LocaleLoader) its English, else nothing
                 String stock = own != null ? own : english ? null : baseEnglish.getProperty(key);
@@ -151,23 +256,43 @@ public class Generate {
                     keptNames.add(key);
                     continue;
                 }
-                // A stat line of ours would call the ability by the pull request's name, not the one the menu shows
+                // A stat line of a renamed ability would call it by the pull request's name, unless adjusted to mcMMO's
                 String problem = kind != Kind.STAT ? null
-                    : renamed.contains(subSkill(key)) ? "it names the ability as the pull request renames it, mcMMO's name is kept"
+                    : renamed.contains(subSkill(key)) && !isAdjusted(language, key) ? "it names the ability as the pull request renames it, and ADJUSTMENTS has none for it"
                     : statProblem(stock, ours);
                 if (problem != null) {
                     skippedStats.add(key + " (" + problem + ")");
                     continue;
                 }
-                entries.add(new Entry(key, kind, stock, own == null && stock != null, ours));
+                if (ours.equals(stock)) {
+                    sameAsStock.add(key);
+                    continue;
+                }
+                entries.add(new Entry(key, kind, stock, own == null && stock != null, ours, isAdjusted(language, key)));
             }
+            List<String> unused = new ArrayList<>();
+            for (Adjustment adjustment : ADJUSTMENTS) {
+                if (adjustment.language().equals(language.name()) && !adjustedKeys.contains(adjustment.key())) unused.add(adjustment.key());
+            }
+            if (!unused.isEmpty()) throw new IllegalStateException(language.name() + ": ADJUSTMENTS for keys the pull request doesn't change: " + unused);
+            List<String> unadjusted = new ArrayList<>();
+            for (Entry entry : entries) {
+                for (String name : renames.keySet()) {
+                    if (names(entry.ours(), name)) unadjusted.add(entry.key() + " says " + name + " (mcMMO: " + renames.get(name) + ")");
+                }
+            }
+            if (!unadjusted.isEmpty()) throw new IllegalStateException(language.name() + ": the pull request's names, not mcMMO's: " + unadjusted + ". Add them to ADJUSTMENTS.");
 
             Path file = out.resolve("locale_" + language.name() + ".properties");
-            String text = render(language, branch, head, base, baseDate, entries);
+            String text = render(language, branch, head, unpushed, base, baseDate, entries);
             Files.writeString(file, text, StandardCharsets.UTF_8);
             verify(file, entries);
 
-            System.out.printf("%s: %d entries (%s), from %s %s%n", language.name(), entries.size(), counts(entries), branch, head);
+            System.out.printf("%s: %d entries (%s), from %s %s%s%n", language.name(), entries.size(), counts(entries), branch, head,
+                unpushed > 0 ? " (" + unpushed + " commits not on " + remote + " yet)" : "");
+            if (!renames.isEmpty()) System.out.printf("  renamed by the pull request, mcMMO's name kept: %s%n", renames);
+            if (!adjustedKeys.isEmpty()) System.out.printf("  adjusted to mcMMO's names: %s%n", adjustedKeys);
+            if (!sameAsStock.isEmpty()) System.out.printf("  mcMMO's own text once adjusted, left out: %s%n", sameAsStock);
             if (!keptNames.isEmpty()) System.out.printf("  names and stats mcMMO has, left as they are: %s%n", keptNames);
             if (!skippedStats.isEmpty()) System.out.printf("  stat lines left out: %s%n", skippedStats);
             if (!removed.isEmpty()) System.out.printf("  removed by the pull request, left as mcMMO has them: %s%n", removed);
@@ -183,11 +308,13 @@ public class Generate {
         return text.toString();
     }
 
-    static String render(Language language, String branch, String head, String base, String baseDate, List<Entry> entries) {
+    static String render(Language language, String branch, String head, int unpushed, String base, String baseDate, List<Entry> entries) {
         StringBuilder out = new StringBuilder();
         out.append("# Generated by scripts/upstream-texts/Generate.java from ").append(language.pullRequests()).append(":\n");
-        out.append("# ").append(branch).append(' ').append(head).append(" against mcMMO's master ").append(base)
-            .append(" (").append(baseDate).append("). Don't edit; change the pull request and run the script again.\n");
+        out.append("# ").append(branch).append(' ').append(head);
+        if (unpushed > 0) out.append(" (").append(unpushed).append(" commits not pushed to ").append(remote).append(" when generated)");
+        out.append(" against mcMMO's master ").append(base)
+            .append(" (").append(baseDate).append("). Don't edit; change the pull request (or the script's ADJUSTMENTS) and run it again.\n");
         out.append("#\n");
         out.append("# stock.<key>: what mcMMO shows for the key, which the pull request changes. No stock line: mcMMO has no text for it.\n");
         out.append("# ours.<key>: the pull request's text. The menus show it where mcMMO still shows its stock text (UpstreamTexts).\n");
@@ -199,6 +326,7 @@ public class Generate {
         for (Entry entry : entries) {
             out.append('\n');
             if (entry.englishStock()) out.append("# mcMMO has no text in this language: its stock is mcMMO's English\n");
+            if (entry.adjusted()) out.append("# The pull request's text with mcMMO's names (ADJUSTMENTS)\n");
             if (entry.stock() != null) out.append("stock.").append(entry.key()).append('=').append(escape(entry.stock())).append('\n');
             out.append("ours.").append(entry.key()).append('=').append(escape(entry.ours())).append('\n');
         }
@@ -249,8 +377,14 @@ public class Generate {
     }
 
     static void requireAncestor(String ancestor, String of) throws IOException, InterruptedException {
+        if (!isAncestor(ancestor, of)) throw new IllegalStateException(ancestor + " is not in " + of + ": rebase the pull request, or update BASE");
+    }
+
+    static boolean isAncestor(String ancestor, String of) throws IOException, InterruptedException {
         Process process = new ProcessBuilder("git", "-C", clone.toString(), "merge-base", "--is-ancestor", ancestor, of).inheritIO().start();
-        if (process.waitFor() != 0) throw new IllegalStateException(ancestor + " is not in " + of + ": rebase the pull request, or update BASE");
+        int exit = process.waitFor();
+        if (exit > 1) throw new IllegalStateException("git merge-base failed for " + ancestor + " and " + of);
+        return exit == 0;
     }
 
     static String git(String... args) throws IOException, InterruptedException {

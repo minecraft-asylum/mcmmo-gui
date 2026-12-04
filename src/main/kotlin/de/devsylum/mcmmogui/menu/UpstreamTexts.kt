@@ -13,8 +13,8 @@ import java.util.Properties
  * request replaces, or for German, where mcMMO has no German, its stock English; or nothing at all, where mcMMO has
  * no text for the key. So an admin's locale override wins (it differs from stock), and once mcMMO ships a pull request
  * its text differs from the old stock and ours is no longer shown, without a change here. Names and stat labels come
- * only where mcMMO has none in the language, never in place of its own (the script leaves those out). Other languages
- * are untouched.
+ * only where mcMMO has none in the language, never in place of its own (the script leaves those out), and the texts
+ * use mcMMO's names where a pull request renames something (the script's ADJUSTMENTS). Other languages are untouched.
  *
  * A guide is decided as a whole ([guide]): its sections follow on from each other, so ours are shown only while every
  * section of it we have is stock, and an admin's override of one section, or a mcMMO that shipped part of it, keeps the
@@ -51,13 +51,12 @@ internal class UpstreamTexts(private val read: (String) -> Map<String, Text>, pr
 
     /**
      * Ours for the sections of [skill]'s guide (`Guides.Mining.Section.0` → text), if mcMMO shows stock for every
-     * section of it we have; else none, and the guide is mcMMO's as it stands. [current] is LocaleLoader's text for a key.
+     * section of it we have; else none, and the guide is mcMMO's as it stands. [current] is LocaleLoader's text for a key,
+     * `!key!` where mcMMO has none (McmmoSource doesn't ask LocaleLoader for those: LocaleKeys).
      */
     fun guide(locale: Locale, skill: String, current: (String) -> String): Map<String, String> {
         val sections = table(locale)?.guides?.get(skill) ?: return emptyMap()
-        // Sections mcMMO has first: a guide it or an admin changed is settled before reading the keys mcMMO lacks, each
-        // of which it warns about once
-        val changed = sections.entries.sortedBy { it.value.stock.startsWith("!") }.any { (key, text) -> current(key) != text.stock }
+        val changed = sections.any { (key, text) -> current(key) != text.stock }
         return if (changed) emptyMap() else sections.mapValues { it.value.ours }
     }
 

@@ -45,6 +45,17 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     /** Our pull requests' texts while mcMMO lacks them; null on 2.2. */
     private val upstream: UpstreamTexts? = UpstreamTexts.forMcmmo(mcmmoVersion, LocaleLoader::addColors)
 
+    /** Which keys mcMMO has a text for, so that the pull requests' keys it lacks are never asked for ([mcmmoText]); null on 2.2. */
+    private val keys: LocaleKeys? = upstream?.let {
+        val generation = if (McmmoMembers.LOCALE_GENERATION.expectedIn(mcmmoVersion)) McmmoMembers.method(McmmoMembers.LOCALE_GENERATION) else null
+        LocaleKeys(
+            LocaleKeys.bundles(mcMMO::class.java.classLoader),
+            // Where LocaleLoader reads it: the directory ends in a separator
+            { java.nio.file.Paths.get(mcMMO.getLocalesDirectory() + LocaleKeys.OVERRIDE_FILE) },
+            { generation?.invokeWithArguments() as Int? },
+        )
+    }
+
     private val icons: Icons
         get() = optional("anvil icons", Icons()) {
             Icons(
@@ -236,7 +247,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             val lines = members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>
             val texts = upstream ?: return lines
             optional("locale for the pull requests' stat lines", lines) {
-                texts.stats(LocaleLoader.getCurrentLocale(), capitalized(skill), lines, LocaleLoader::getString)
+                texts.stats(LocaleLoader.getCurrentLocale(), capitalized(skill), lines, ::mcmmoText)
             }
         } catch (e: Exception) {
             statsBroken = true
@@ -297,13 +308,13 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     fun guideSections(skill: PrimarySkillType): List<String> {
         val ours = upstream?.let { texts ->
             optional("locale for the pull requests' guides", emptyMap()) {
-                texts.guide(LocaleLoader.getCurrentLocale(), capitalized(skill), LocaleLoader::getString)
+                texts.guide(LocaleLoader.getCurrentLocale(), capitalized(skill), ::mcmmoText)
             }
         }.orEmpty()
         val sections = mutableListOf<String>()
         for (i in 0 until MAX_GUIDE_SECTIONS) {
             val key = "Guides." + capitalized(skill) + ".Section." + i
-            val section = ours[key] ?: LocaleLoader.getString(key)
+            val section = ours[key] ?: mcmmoText(key)
             if (section.startsWith("!")) break
             sections += section
         }
@@ -417,6 +428,17 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     /** LocaleLoader.getString, or our pull request's text while mcMMO shows its stock one (UpstreamTexts). */
     private fun localized(key: String): String = upstream(key, LocaleLoader.getString(key))
+
+    /**
+     * LocaleLoader.getString for a key the pull requests' texts make the menus read, where mcMMO has a text for it; else
+     * `!key!`, as LocaleLoader answers, without asking it, as it would warn in the console (LocaleKeys). On mcMMO 2.2,
+     * and if LocaleKeys fails, LocaleLoader is asked.
+     */
+    private fun mcmmoText(key: String): String {
+        val keys = keys ?: return LocaleLoader.getString(key)
+        val has = optional("locale keys", true) { keys.has(LocaleLoader.getCurrentLocale(), key) }
+        return if (has) LocaleLoader.getString(key) else "!$key!"
+    }
 
     /** [current], mcMMO's text for [key], or ours in its place. */
     private fun upstream(key: String, current: String): String {

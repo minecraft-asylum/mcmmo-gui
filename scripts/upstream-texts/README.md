@@ -19,9 +19,22 @@ request and a server updates, mcMMO's text differs from the old stock and ours i
 change. A guide is decided as a whole: ours only while every section of it we have is stock, so an admin's override
 of one section, or a mcMMO that shipped part of a pull request, keeps that guide entirely as mcMMO shows it. Names
 (skills, abilities) and the labels and lines of the skill pages' stats are only filled where mcMMO has none in that
-language, never replaced: chat keeps using mcMMO's names. A stat line of an ability whose name mcMMO keeps but the pull
-request renames is left out, since it would call the ability by the other name. Only from mcMMO 2.3.000; other
-languages are untouched. Only keys the menus show are taken; everything else the pull requests change (chat
+language, never replaced: chat keeps using mcMMO's names. Only from mcMMO 2.3.000; other languages are untouched.
+
+**mcMMO's names.** Where the German pull request renames something mcMMO already has a German name for (Salvage's
+Bergung, Rupture's Entzweiung, Superbrecher, Superangel, Fischers-Diät, Smelting's Die Kunst des Bergbaus), the menus
+keep mcMMO's name, and so do the texts we bundle, so a page never shows one name in its title and another in its text.
+The script changes those places by hand-written, reviewed adjustments (`ADJUSTMENTS` in `Generate.java`), with the
+words around a name that takes another article or gender. It stops when an adjustment no longer fits the pull
+request's text, and when a bundled text still uses one of the pull request's names; a stat line of a renamed ability
+comes in only with an adjustment, and a text that is mcMMO's own once adjusted is left out. The pull requests keep
+their names; once mcMMO ships them, its texts differ from stock and take over.
+
+**No console warnings.** mcMMO's LocaleLoader warns in the console for each key it has no text for (2.3.000–2.3.002:
+except guide sections), and our texts bring keys a given mcMMO may lack. `McmmoSource` asks `LocaleKeys` first, which
+looks where LocaleLoader looks (the admin's `locale_override.properties`, mcMMO's bundle of its locale, its English
+bundle), and reads a key it lacks as `!key!`, without asking LocaleLoader. A later mcMMO's key or an admin's override
+is found there, asked for, and wins as before. Only keys the menus show are taken; everything else the pull requests change (chat
 messages, headers) is ignored.
 
 **Regenerating**, after a pull request changes (from the repository root; the mcMMO clone is only read):
@@ -29,7 +42,8 @@ messages, headers) is ignored.
     java scripts/upstream-texts/Generate.java ~/forks/mcMMO
 
 It reads `origin/<branch>` against that language's base (`Language.base` in the script, `BASE` for both today), so
-fetch the fork first. `UpstreamTextsTest` then checks every stock text against the mcMMO the plugin compiles against.
+fetch the fork first. `--local` reads the clone's own branches instead, for commits not pushed yet: only where each
+holds everything `origin/<branch>` has, and the generated files say how many commits weren't pushed. `UpstreamTextsTest` then checks every stock text against the mcMMO the plugin compiles against.
 
 **When to remove.** Once mcMMO has shipped a pull request and the plugin compiles against that release,
 `UpstreamTextsTest` fails for its keys. Look at which language's pull request shipped:

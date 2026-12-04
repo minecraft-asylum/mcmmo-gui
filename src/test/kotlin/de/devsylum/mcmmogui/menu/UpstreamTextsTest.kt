@@ -106,13 +106,6 @@ class UpstreamTextsTest {
     }
 
     @Test
-    fun `a changed guide is settled before reading the sections mcMMO lacks`() {
-        val read = mutableListOf<String>()
-        texts.guide(Locale.US, "Maces") { read += it; loader(mapOf("Guides.Maces.Section.0" to "&3Changed"))(it) }
-        assertEquals(listOf("Guides.Maces.Section.0"), read)
-    }
-
-    @Test
     fun `German mcMMO lacks - its English stock gives our German`() {
         assertEquals("Monster angreifen", shown(Locale.GERMAN, "Commands.XPGain.Maces", "Attacking Monsters"))
         assertEquals("Zermalmen", shown(Locale.GERMANY, "Maces.SubSkill.Crush.Name", "Crush"))
@@ -286,18 +279,64 @@ class UpstreamTextsTest {
         }
     }
 
-    /**
-     * LocaleTest's check of mcMMO's own names. Two of the German pull request's names are longer: on a button they
-     * scroll, as any label too long for it. Listed here so that a shorter name in the pull request shows up as a change.
-     */
+    /** LocaleTest's check of mcMMO's own names. */
     @Test
-    fun `every German skill name of ours fits a grid button with a four-digit level, as mcMMO's own, but two`() {
+    fun `every German skill name of ours fits a grid button with a four-digit level, as mcMMO's own`() {
         val names = UpstreamTexts.bundled("de").filterKeys { it.startsWith("Overhaul.Name.") }
         assertTrue(names.isNotEmpty())
-        val tooLong = names.filter { (_, text) ->
-            !LabelWidth.fits(LabelWidth.of(Legacy.strip(colors(text.ours)) + " 1.000"), Screens.GRID_BUTTON_WIDTH)
-        }.mapValues { (_, text) -> text.ours }
-        assertEquals(mapOf("Overhaul.Name.Crossbows" to "Armbrustschießen", "Overhaul.Name.Maces" to "Streitkolbenkampf"), tooLong)
+        for ((key, text) in names) {
+            val label = Legacy.strip(colors(text.ours)) + " 1.000"
+            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
+        }
+    }
+
+    /**
+     * Where the German pull request renames something mcMMO has a name for, the menus keep mcMMO's name, and so do the
+     * texts of ours: none uses the pull request's name (scripts/upstream-texts, ADJUSTMENTS).
+     */
+    @Test
+    fun `our German texts call things by mcMMO's names`() {
+        val table = UpstreamTexts.bundled("de")
+        for ((renamed, kept) in mapOf(
+            "Verwertung" to "Bergung", "Blutung" to "Entzweiung", "Super-Brecher" to "Superbrecher", "Meisterangler" to "Superangel",
+            "Fischermahlzeit" to "Fischers-Diät", "Kunst des Schmelzens" to "Kunst des Bergbaus",
+        )) {
+            val word = Regex("(?<!\\p{L})" + Regex.escape(renamed) + "(?!\\p{L})")
+            assertEquals(emptyList(), table.filterValues { word.containsMatchIn(Legacy.strip(colors(it.ours)).replace(Regex("\\s+"), " ")) }.keys.toList(), renamed)
+            assertTrue(table.values.any { kept in it.ours }, kept)
+        }
+        // The stat lines of Rupture come in with mcMMO's name
+        assertEquals("&3Entzweiung, Schaden je Tick: &e{0}&a gegen Spieler, &e{1}&a gegen Monster.", table.getValue("Swords.SubSkill.Rupture.Stat.TickDamage").ours)
+    }
+
+    /**
+     * As McmmoSource reads them, through LocaleKeys, the tables never ask LocaleLoader for a key mcMMO 2.3.002 has no
+     * text for, which it would warn about in the console; without LocaleKeys they would (guide sections mcMMO lacks).
+     * LocaleKeys agrees with mcMMO's bundles on every key of the tables.
+     */
+    @Test
+    fun `the tables ask LocaleLoader only for keys mcMMO 2_3_002 has`() {
+        val keys = LocaleKeys(LocaleKeys.bundles(javaClass.classLoader), { java.nio.file.Path.of("no-such-dir", LocaleKeys.OVERRIDE_FILE) }, { 0 })
+        val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
+        for ((language, locale) in listOf("en_US" to Locale.US, "de" to Locale.GERMAN)) {
+            val own = if (language == "de") de else en
+            val table = UpstreamTexts.bundled(language)
+            for (key in table.keys) assertEquals(own.containsKey(key) || en.containsKey(key), keys.has(locale, key), "$language $key")
+            fun asked(guarded: Boolean): Set<String> {
+                val lacking = sortedSetOf<String>()
+                val ask = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!".also { lacking += key } }
+                val read = { key: String -> if (!guarded || keys.has(locale, key)) ask(key) else "!$key!" }
+                for (skill in table.keys.map { it.substringBefore('.') }.toSet() + table.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }) {
+                    // As McmmoSource.guideSections: ours, else LocaleLoader's, up to the first missing
+                    val ours = bundled.guide(locale, skill, read)
+                    for (key in (0 until 10).map { "Guides.$skill.Section.$it" }) if ((ours[key] ?: read(key)).startsWith("!")) break
+                    bundled.stats(locale, skill, listOf("§3Line: §a1"), read)
+                }
+                return lacking
+            }
+            assertEquals(emptySet(), asked(guarded = true), language)
+            assertTrue(asked(guarded = false).isNotEmpty(), language)
+        }
     }
 
     private companion object {

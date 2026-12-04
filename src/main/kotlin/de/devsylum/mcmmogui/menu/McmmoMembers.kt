@@ -43,6 +43,7 @@ internal object McmmoMembers {
     private const val EXPERIENCE = "com/gmail/nossr50/config/experience/ExperienceConfig"
     private const val BAR_MANAGER = "com/gmail/nossr50/util/experience/ExperienceBarManager"
     private const val BAR_TARGET = "L$BAR_MANAGER\$XPBarSettingTarget;"
+    private const val LOCALE_LOADER = "com/gmail/nossr50/locale/LocaleLoader"
 
     // McmmoSource.stats: a skill's stat lines exist only inside its command, in SkillCommand's protected members
     val COMMAND_PLAYER = Member(SKILL_COMMAND, "mmoPlayer", "L$MMO_PLAYER;")
@@ -65,6 +66,12 @@ internal object McmmoMembers {
      */
     val APPLY_BAR_SETTING = Member(BAR_MANAGER, "applyBarSetting", "(${BAR_TARGET}$SKILL)V", declared = true, since = GATE)
 
+    /**
+     * LocaleLoader.getLocaleGeneration, which mcMMO bumps when it reads its locale files again: when LocaleKeys reads
+     * the admin's override file again. Public, from 2.3.000.
+     */
+    val LOCALE_GENERATION = Member(LOCALE_LOADER, "getLocaleGeneration", "()I", static = true, since = GATE)
+
     /** PerksUtils.getXpPerkMultiplier: on mcMMO's master, in no release up to 2.3.002; asked whatever the version. */
     val XP_PERK = Member("com/gmail/nossr50/util/skills/PerksUtils", "getXpPerkMultiplier", "($PLAYER$SKILL)D", static = true, since = null)
 
@@ -77,7 +84,7 @@ internal object McmmoMembers {
     val ALL: List<Member> = listOf(
         COMMAND_PLAYER, PERMISSIONS_CHECK, DATA_CALCULATIONS, STATS_DISPLAY,
         LEVEL_UP_SOUNDS, TOGGLE_LEVEL_UP_SOUNDS, SKILL_RATE, GLOBAL_RATE_SET, SKILL_RATE_SET, APPLY_BAR_SETTING,
-        XP_PERK, DISABLED_BARS, ORIGINAL_XP_RATE, LOADED_YAML,
+        LOCALE_GENERATION, XP_PERK, DISABLED_BARS, ORIGINAL_XP_RATE, LOADED_YAML,
     )
 
     private val ownLoader: ClassLoader get() = McmmoMembers::class.java.classLoader
