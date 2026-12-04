@@ -42,6 +42,9 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     private val tools: SkillTools get() = mcMMO.p.skillTools
 
+    /** What [optional] has said it goes without, each once; before [keys], which uses it while it is set up. */
+    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** Our pull requests' texts while mcMMO lacks them; null on 2.2. */
     private val upstream: UpstreamTexts? = UpstreamTexts.forMcmmo(mcmmoVersion, LocaleLoader::addColors)
 
@@ -53,7 +56,14 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             // Where LocaleLoader reads it: the directory ends in a separator
             { java.nio.file.Paths.get(mcMMO.getLocalesDirectory() + LocaleKeys.OVERRIDE_FILE) },
             { generation?.invokeWithArguments() as Int? },
-        )
+            { e -> if (broken.add(LOCALE_KEYS)) logger.warning("Could not read mcMMO's $LOCALE_KEYS, going without: $e") },
+        ).also { keys ->
+            // The override file as mcMMO read it: getCurrentLocale loads mcMMO's locale where nothing has yet
+            optional(LOCALE_KEYS, Unit) {
+                LocaleLoader.getCurrentLocale()
+                keys.load()
+            }
+        }
     }
 
     private val icons: Icons
@@ -436,8 +446,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
      */
     private fun mcmmoText(key: String): String {
         val keys = keys ?: return LocaleLoader.getString(key)
-        val has = optional("locale keys", true) { keys.has(LocaleLoader.getCurrentLocale(), key) }
-        return if (has) LocaleLoader.getString(key) else "!$key!"
+        return keys.read(LocaleLoader.getCurrentLocale(), key) { LocaleLoader.getString(it) }
     }
 
     /** [current], mcMMO's text for [key], or ours in its place. */
@@ -465,7 +474,6 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     /** mcMMO's name for players who lost theirs to someone else. */
     fun isPlaceholder(name: String): Boolean = PLACEHOLDER_NAMES.any { it.equals(name, ignoreCase = true) }
 
-    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** For what only decorates a screen: [fallback] if a change in mcMMO broke [read], logged once per [what]. */
     private fun <T> optional(what: String, fallback: T, read: () -> T): T = try {
@@ -481,6 +489,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     companion object {
         private const val INSPECT = "inspect"
         private const val MAX_GUIDE_SECTIONS = 10
+        private const val LOCALE_KEYS = "locale keys"
         private const val NAME = ".Name"
         private const val DESCRIPTION = ".Description"
         private const val DEFAULT_INSPECT_DISTANCE = 30.0

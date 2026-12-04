@@ -9,6 +9,7 @@ import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -19,7 +20,8 @@ class LocaleKeysTest {
     private val dir: Path = createTempDirectory("locales")
     private val file: Path = dir.resolve(LocaleKeys.OVERRIDE_FILE)
     private var generation: Int? = 0
-    private val keys = LocaleKeys(LocaleKeys.bundles(javaClass.classLoader), { file }, { generation })
+    private var looked = 0
+    private val keys = LocaleKeys(LocaleKeys.bundles(javaClass.classLoader), { looked++; file }, { generation })
 
     @AfterTest
     fun cleanUp() = dir.deleteRecursively()
@@ -78,5 +80,42 @@ class LocaleKeysTest {
         Files.write(file, byteArrayOf('A'.code.toByte(), '='.code.toByte(), 0xC3.toByte(), 0x28))
         assertFalse(keys.has(Locale.GERMAN, "A"))
         assertTrue(keys.has(Locale.GERMAN, "Overhaul.Name.Mining"))
+    }
+
+    @Test
+    fun `read asks only for a key mcMMO has, and answers the others as LocaleLoader does`() {
+        val asked = mutableListOf<String>()
+        val ask = { key: String -> asked += key; "text of $key" }
+        assertEquals("text of Overhaul.Name.Mining", keys.read(Locale.GERMAN, "Overhaul.Name.Mining", ask))
+        assertEquals("!Swords.SubSkill.Rupture.Stat.Later!", keys.read(Locale.GERMAN, "Swords.SubSkill.Rupture.Stat.Later", ask))
+        assertEquals(listOf("Overhaul.Name.Mining"), asked)
+    }
+
+    @Test
+    fun `where the check fails, read asks, and says so`() {
+        val failures = mutableListOf<Throwable>()
+        val broken = LocaleKeys({ error("no bundles") }, { file }, { 0 }, { failures += it })
+        assertEquals("asked", broken.read(Locale.GERMAN, "Swords.SubSkill.Rupture.Stat.Later") { "asked" })
+        assertEquals(1, failures.size)
+    }
+
+    @Test
+    fun `the override file as it was on load, not as it is when a menu first needs it`() {
+        file.writeText("Guides.Maces.Section.9=Alt\n")
+        keys.load()
+        // Edited after mcMMO (and load) read it, without a reload: mcMMO still has the old file
+        file.writeText("Guides.Maces.Section.8=Neu\n")
+        assertTrue(keys.has(Locale.GERMAN, "Guides.Maces.Section.9"))
+        assertFalse(keys.has(Locale.GERMAN, "Guides.Maces.Section.8"))
+    }
+
+    @Test
+    fun `with the generation unchanged, the file isn't looked at again`() {
+        keys.load()
+        repeat(3) { keys.has(Locale.GERMAN, "Guides.Maces.Section.9") }
+        assertEquals(1, looked)
+        generation = 1
+        keys.has(Locale.GERMAN, "Guides.Maces.Section.9")
+        assertEquals(2, looked)
     }
 }

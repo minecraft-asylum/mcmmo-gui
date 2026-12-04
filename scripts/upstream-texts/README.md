@@ -31,9 +31,11 @@ comes in only with an adjustment, and a text that is mcMMO's own once adjusted i
 their names; once mcMMO ships them, its texts differ from stock and take over.
 
 **No console warnings.** mcMMO's LocaleLoader warns in the console for each key it has no text for (2.3.000–2.3.002:
-except guide sections), and our texts bring keys a given mcMMO may lack. `McmmoSource` asks `LocaleKeys` first, which
-looks where LocaleLoader looks (the admin's `locale_override.properties`, mcMMO's bundle of its locale, its English
-bundle), and reads a key it lacks as `!key!`, without asking LocaleLoader. A later mcMMO's key or an admin's override
+except keys containing "Guides"), and our texts bring keys a given mcMMO may lack: guide sections today, and stat
+lines wherever the data comes from another release than the one running. `McmmoSource` reads them through
+`LocaleKeys.read`, which looks where LocaleLoader looks (the admin's `locale_override.properties`, as mcMMO read it on
+start or its last `/mcreloadlocale`, mcMMO's bundle of its locale, its English bundle), and reads a key it lacks as
+`!key!`, without asking LocaleLoader. A later mcMMO's key or an admin's override
 is found there, asked for, and wins as before. Only keys the menus show are taken; everything else the pull requests change (chat
 messages, headers) is ignored.
 

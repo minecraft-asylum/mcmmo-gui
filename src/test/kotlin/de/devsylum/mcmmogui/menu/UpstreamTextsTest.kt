@@ -310,32 +310,40 @@ class UpstreamTextsTest {
     }
 
     /**
-     * As McmmoSource reads them, through LocaleKeys, the tables never ask LocaleLoader for a key mcMMO 2.3.002 has no
-     * text for, which it would warn about in the console; without LocaleKeys they would (guide sections mcMMO lacks).
-     * LocaleKeys agrees with mcMMO's bundles on every key of the tables.
+     * As McmmoSource reads them, through LocaleKeys.read, the tables never ask LocaleLoader for a key it would warn about:
+     * one mcMMO 2.3.002 has no text for and that doesn't contain "Guides" (LocaleLoader.getRawString). The bundled tables
+     * bring none today (the keys 2.3.002 lacks are guide sections, which it doesn't warn about), so a stat line of a later
+     * mcMMO stands in for the case that must stay silent, and is asked for without LocaleKeys. LocaleKeys agrees with
+     * mcMMO's bundles on every key of the tables.
      */
     @Test
-    fun `the tables ask LocaleLoader only for keys mcMMO 2_3_002 has`() {
+    fun `the tables ask LocaleLoader for no key mcMMO 2_3_002 would warn about`() {
         val keys = LocaleKeys(LocaleKeys.bundles(javaClass.classLoader), { java.nio.file.Path.of("no-such-dir", LocaleKeys.OVERRIDE_FILE) }, { 0 })
-        val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
+        val later = "Swords.SubSkill.Rupture.Stat.Later"
+        val tables = { language: String -> UpstreamTexts.bundled(language) + (later to UpstreamTexts.Text("&3Later", "&3Später")) }
+        val texts = UpstreamTexts(tables, colors)
         for ((language, locale) in listOf("en_US" to Locale.US, "de" to Locale.GERMAN)) {
             val own = if (language == "de") de else en
-            val table = UpstreamTexts.bundled(language)
+            val table = tables(language)
             for (key in table.keys) assertEquals(own.containsKey(key) || en.containsKey(key), keys.has(locale, key), "$language $key")
-            fun asked(guarded: Boolean): Set<String> {
-                val lacking = sortedSetOf<String>()
-                val ask = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!".also { lacking += key } }
-                val read = { key: String -> if (!guarded || keys.has(locale, key)) ask(key) else "!$key!" }
+            /** The keys LocaleLoader would warn about, reading the tables as McmmoSource does, with or without LocaleKeys. */
+            fun warned(guarded: Boolean): Set<String> {
+                val warned = sortedSetOf<String>()
+                val ask = { key: String ->
+                    (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!".also { if ("Guides" !in key) warned += key }
+                }
+                val read = { key: String -> if (guarded) keys.read(locale, key, ask) else ask(key) }
                 for (skill in table.keys.map { it.substringBefore('.') }.toSet() + table.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }) {
                     // As McmmoSource.guideSections: ours, else LocaleLoader's, up to the first missing
-                    val ours = bundled.guide(locale, skill, read)
+                    val ours = texts.guide(locale, skill, read)
                     for (key in (0 until 10).map { "Guides.$skill.Section.$it" }) if ((ours[key] ?: read(key)).startsWith("!")) break
-                    bundled.stats(locale, skill, listOf("§3Line: §a1"), read)
+                    // As McmmoSource.statLines
+                    texts.stats(locale, skill, listOf("§3Line: §a1"), read)
                 }
-                return lacking
+                return warned
             }
-            assertEquals(emptySet(), asked(guarded = true), language)
-            assertTrue(asked(guarded = false).isNotEmpty(), language)
+            assertEquals(emptySet(), warned(guarded = true), language)
+            assertEquals(setOf(later), warned(guarded = false), language)
         }
     }
 
