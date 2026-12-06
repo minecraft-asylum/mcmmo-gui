@@ -145,7 +145,7 @@ class ScreensTest {
         }
         // A short name keeps its icon, a long one loses it rather than scroll
         assertTrue(hasObject(screen.buttons[names.indexOf("Bergbau")].label))
-        assertFalse(hasObject(screen.buttons[names.indexOf("Bogenschießen")].label))
+        assertFalse(hasObject(screen.buttons[names.indexOf("Kräuterkunde")].label))
     }
 
     @Test
