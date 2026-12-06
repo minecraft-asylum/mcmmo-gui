@@ -13,11 +13,14 @@ class Texts(
     val resolved: String = "en_US",
 ) {
     fun get(key: String, vararg args: Any): String {
-        val template = layers.firstNotNullOfOrNull { it.getProperty(key) } ?: return key
+        val template = find(key) ?: return key
         if (args.isEmpty()) return template
         // Numbers come as strings, already in the locale's format
         return MessageFormat(template.replace("'", "''"), locale).format(args)
     }
+
+    /** As written, null where no layer has [key]. */
+    fun find(key: String): String? = layers.firstNotNullOfOrNull { it.getProperty(key) }
 
     companion object {
         /** The ones mcMMO 2.3 bundles. */

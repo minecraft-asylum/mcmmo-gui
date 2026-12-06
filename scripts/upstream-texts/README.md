@@ -30,15 +30,6 @@ request's text, and when a bundled text still uses one of the pull request's nam
 comes in only with an adjustment, and a text that is mcMMO's own once adjusted is left out. The pull requests keep
 their names; once mcMMO ships them, its texts differ from stock and take over.
 
-**Our shorter names.** Two skill names of the German pull request don't fit a skill button next to the level:
-Armbrustschießen and Streitkolbenkampf. The menus call these skills Armbrust and Streitkolben, the weapons' names, and
-the bundled texts do too: their names and the first section of their guides ("In diesem Skill geht es …", since
-"Beim Armbrust" doesn't work). This is our choice, not the pull request's: mcMMO gets the long names, and the bundle
-differs from the pull request here on purpose. The same reviewed adjustments do it (`Adjustment.shorter` in
-`ADJUSTMENTS`, the names in `SHORTER_NAMES`), and the script stops when a bundled text still has a long name in any
-case or inflection. Once mcMMO ships the pull request, its texts take over, so servers on that release show the long
-names in the menus too. Like every name we bundle, they are only filled where mcMMO has none, so an admin's wins.
-
 **No console warnings.** mcMMO's LocaleLoader warns in the console for each key it has no text for (2.3.000–2.3.002:
 except keys containing "Guides"), and our texts bring keys a given mcMMO may lack: guide sections today, and stat
 lines wherever the data comes from another release than the one running. `McmmoSource` reads them through

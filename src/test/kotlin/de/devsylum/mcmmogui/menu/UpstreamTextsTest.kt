@@ -4,6 +4,7 @@ import com.gmail.nossr50.locale.LocaleLoader
 import de.devsylum.mcmmogui.text.Guide
 import de.devsylum.mcmmogui.text.LabelWidth
 import de.devsylum.mcmmogui.text.Legacy
+import de.devsylum.mcmmogui.text.Texts
 import java.util.Locale
 import java.util.Properties
 import kotlin.test.Test
@@ -279,14 +280,19 @@ class UpstreamTextsTest {
         }
     }
 
-    /** LocaleTest's check of mcMMO's own names. */
+    /** LocaleTest's check of mcMMO's own names, as the skill's tile shows the name (Screens.tileName). */
     @Test
-    fun `every German skill name of ours fits a grid button with a four-digit level, as mcMMO's own`() {
+    fun `every German skill name of ours fits its tile with a four-digit level, as mcMMO's own`() {
         val names = UpstreamTexts.bundled("de").filterKeys { it.startsWith("Overhaul.Name.") }
         assertTrue(names.isNotEmpty())
-        for ((key, text) in names) {
-            val label = Legacy.strip(colors(text.ours)) + " 1.000"
-            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
+        Texts.current = Texts.load(Locale.GERMANY)
+        try {
+            for ((key, text) in names) {
+                val label = Screens.tileName(Legacy.strip(colors(text.ours))) + " 1.000"
+                assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
+            }
+        } finally {
+            Texts.current = Texts.load(Locale.US)
         }
     }
 

@@ -61,10 +61,10 @@ class LocaleTest {
     }
 
     @Test
-    fun `every German skill name fits a grid button with a four-digit level`() {
+    fun `every German skill name fits its tile with a four-digit level`() {
         for (skill in skills) {
-            val name = Legacy.strip(get("Overhaul.Name.$skill") ?: continue)
-            assertTrue(LabelWidth.fits(LabelWidth.of("$name 1.000"), Screens.GRID_BUTTON_WIDTH), "$name: ${LabelWidth.of("$name 1.000")} px")
+            val label = Screens.tileName(Legacy.strip(get("Overhaul.Name.$skill") ?: continue)) + " 1.000"
+            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$label: ${LabelWidth.of(label)} px")
         }
     }
 

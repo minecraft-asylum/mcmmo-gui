@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -55,48 +54,17 @@ public class Generate {
      * hand and reviewed with its sentence, since a name of another gender or one without an article changes the words
      * around it. [from] occurs exactly [times] in the pull request's text for [key] and is replaced there.
      *
-     * The same way, [Reason.SHORTER_NAME] adjustments give a skill our own shorter name ([SHORTER_NAMES]) where the
-     * pull request's doesn't fit a menu button; the pull request keeps its name, by our choice.
-     *
      * The script stops when an adjustment no longer applies (the pull request changed that text: read it again and
      * adjust), when a bundled text still uses a renamed name (the renames are found from the name keys, not listed
-     * here) or a name of [SHORTER_NAMES] in any case or inflection, and when an adjustment's key isn't bundled. A text
-     * that is mcMMO's own once adjusted is left out. A stat line of a renamed ability is bundled only with an
-     * adjustment. The pull requests themselves keep their names; once mcMMO ships them, its texts differ from stock and
-     * take over, its long names included.
+     * here), and when an adjustment's key isn't bundled. A text that is mcMMO's own once adjusted is left out. A stat
+     * line of a renamed ability is bundled only with an adjustment. The pull requests themselves keep their names;
+     * once mcMMO ships them, its texts differ from stock and take over.
      */
-    record Adjustment(String language, String key, String from, String to, int times, Reason reason) {
-        Adjustment(String language, String key, String from, String to, int times) {
-            this(language, key, from, to, times, Reason.MCMMO_NAME);
-        }
-
+    record Adjustment(String language, String key, String from, String to, int times) {
         Adjustment(String language, String key, String from, String to) {
             this(language, key, from, to, 1);
         }
-
-        /** Our shorter name for a German skill, where the pull request's is too long for the menus (SHORTER_NAMES). */
-        static Adjustment shorter(String key, String from, String to) {
-            return new Adjustment("de", key, from, to, 1, Reason.SHORTER_NAME);
-        }
     }
-
-    enum Reason {
-        /** mcMMO's name where the pull request renames something mcMMO already names. */
-        MCMMO_NAME,
-        /** Our shorter name, where the pull request's is too long for a skill button. */
-        SHORTER_NAME
-    }
-
-    /**
-     * Skill names of the pull request ([name]) that don't fit a skill button with its level, and what the menus call
-     * the skill instead. Our choice, not the pull request's: mcMMO gets the long names. No bundled text of [language]
-     * may contain [name] in any case or inflection (Armbrustschießens, armbrustschießen-); ADJUSTMENTS change each.
-     */
-    record ShorterName(String language, String name, String shorter) {}
-
-    static final List<ShorterName> SHORTER_NAMES = List.of(
-        new ShorterName("de", "Armbrustschießen", "Armbrust"),
-        new ShorterName("de", "Streitkolbenkampf", "Streitkolben"));
 
     static final List<Adjustment> ADJUSTMENTS = List.of(
         // Fishing: Superangel (die), not Meisterangler (der); Fischers-Diät, as Hylian Glück without an article
@@ -118,15 +86,7 @@ public class Generate {
         new Adjustment("de", "Guides.Swords.Section.3", "Blutung", "Entzweiung", 4),
         new Adjustment("de", "Swords.SubSkill.SerratedStrikes.Description", "Chance auf Blutung!", "Chance auf Entzweiung!"),
         new Adjustment("de", "Swords.SubSkill.Rupture.Stat.TickDamage", "&3Blutung, Schaden je Tick:", "&3Entzweiung, Schaden je Tick:"),
-        new Adjustment("de", "Swords.SubSkill.Rupture.Stat.ExplosionDamage", "&3Blutung, Explosionsschaden:", "&3Entzweiung, Explosionsschaden:"),
-        // Our shorter skill names (SHORTER_NAMES): Armbrust (die), Streitkolben (der), the weapons' names. "Beim
-        // Armbrust" wouldn't work, so the guide says "In diesem Skill"; the line break moves so the lines stay short
-        Adjustment.shorter("Overhaul.Name.Crossbows", "Armbrustschießen", "Armbrust"),
-        Adjustment.shorter("Guides.Crossbows.Section.0", "&3Über Armbrustschießen:\n&eBeim Armbrustschießen geht es ums Schießen mit\n&eder Armbrust.",
-            "&3Über Armbrust:\n&eIn diesem Skill geht es ums Schießen mit der\n&eArmbrust."),
-        Adjustment.shorter("Overhaul.Name.Maces", "Streitkolbenkampf", "Streitkolben"),
-        Adjustment.shorter("Guides.Maces.Section.0", "&3Über Streitkolbenkampf:\n&eBeim Streitkolbenkampf geht es darum,",
-            "&3Über Streitkolben:\n&eIn diesem Skill geht es darum,"));
+        new Adjustment("de", "Swords.SubSkill.Rupture.Stat.ExplosionDamage", "&3Blutung, Explosionsschaden:", "&3Entzweiung, Explosionsschaden:"));
 
     static String adjusted(Language language, String key, String ours) {
         for (Adjustment adjustment : ADJUSTMENTS) {
@@ -142,30 +102,7 @@ public class Generate {
     }
 
     static boolean isAdjusted(Language language, String key) {
-        return !reasons(language, key).isEmpty();
-    }
-
-    /** Why the text of [key] was adjusted, in the order of Reason; empty if it wasn't. */
-    static TreeSet<Reason> reasons(Language language, String key) {
-        TreeSet<Reason> reasons = new TreeSet<>();
-        for (Adjustment a : ADJUSTMENTS) {
-            if (a.language().equals(language.name()) && a.key().equals(key)) reasons.add(a.reason());
-        }
-        return reasons;
-    }
-
-    /**
-     * [name] anywhere in [text], in any case or inflection (as part of a word, hyphenated, also across a line break,
-     * with ss for ß and a for ä, as in a plural with umlaut), read without colour codes and line breaks.
-     */
-    static boolean contains(String text, String name) {
-        String plain = text.replaceAll("&[0-9a-fk-or]|\\[\\[[A-Z_]+]]", "").replaceAll("-[ \\t]*\\n\\s*", "").replaceAll("\\s+", " ");
-        return folded(plain).contains(folded(name));
-    }
-
-    static String folded(String text) {
-        return text.toLowerCase(Locale.ROOT).replace("ß", "ss").replace("ä", "a").replace("ö", "o").replace("ü", "u")
-                .replace("-", "").replace("\u00AD", "");
+        return ADJUSTMENTS.stream().anyMatch(a -> a.language().equals(language.name()) && a.key().equals(key));
     }
 
     static int occurrences(String text, String part) {
@@ -225,7 +162,7 @@ public class Generate {
         return found;
     }
 
-    record Entry(String key, Kind kind, String stock, boolean englishStock, String ours, TreeSet<Reason> adjusted) {}
+    record Entry(String key, Kind kind, String stock, boolean englishStock, String ours, boolean adjusted) {}
 
     static Path clone;
     static String remote = "origin";
@@ -332,7 +269,7 @@ public class Generate {
                     sameAsStock.add(key);
                     continue;
                 }
-                entries.add(new Entry(key, kind, stock, own == null && stock != null, ours, reasons(language, key)));
+                entries.add(new Entry(key, kind, stock, own == null && stock != null, ours, isAdjusted(language, key)));
             }
             List<String> unused = new ArrayList<>();
             for (Adjustment adjustment : ADJUSTMENTS) {
@@ -346,15 +283,6 @@ public class Generate {
                 }
             }
             if (!unadjusted.isEmpty()) throw new IllegalStateException(language.name() + ": the pull request's names, not mcMMO's: " + unadjusted + ". Add them to ADJUSTMENTS.");
-            List<String> unshortened = new ArrayList<>();
-            for (Entry entry : entries) {
-                for (ShorterName shorter : SHORTER_NAMES) {
-                    if (shorter.language().equals(language.name()) && contains(entry.ours(), shorter.name())) {
-                        unshortened.add(entry.key() + " says " + shorter.name() + " (ours: " + shorter.shorter() + ")");
-                    }
-                }
-            }
-            if (!unshortened.isEmpty()) throw new IllegalStateException(language.name() + ": the pull request's long names, not our shorter ones: " + unshortened + ". Add them to ADJUSTMENTS.");
 
             Path file = out.resolve("locale_" + language.name() + ".properties");
             String text = render(language, branch, head, unpushed, base, baseDate, entries);
@@ -364,10 +292,7 @@ public class Generate {
             System.out.printf("%s: %d entries (%s), from %s %s%s%n", language.name(), entries.size(), counts(entries), branch, head,
                 unpushed > 0 ? " (" + unpushed + " commits not on " + remote + " yet)" : "");
             if (!renames.isEmpty()) System.out.printf("  renamed by the pull request, mcMMO's name kept: %s%n", renames);
-            List<String> toMcmmo = adjustedKeys.stream().filter(k -> reasons(language, k).contains(Reason.MCMMO_NAME)).toList();
-            List<String> toShorter = adjustedKeys.stream().filter(k -> reasons(language, k).contains(Reason.SHORTER_NAME)).toList();
-            if (!toMcmmo.isEmpty()) System.out.printf("  adjusted to mcMMO's names: %s%n", toMcmmo);
-            if (!toShorter.isEmpty()) System.out.printf("  adjusted to our shorter names: %s%n", toShorter);
+            if (!adjustedKeys.isEmpty()) System.out.printf("  adjusted to mcMMO's names: %s%n", adjustedKeys);
             if (!sameAsStock.isEmpty()) System.out.printf("  mcMMO's own text once adjusted, left out: %s%n", sameAsStock);
             if (!keptNames.isEmpty()) System.out.printf("  names and stats mcMMO has, left as they are: %s%n", keptNames);
             if (!skippedStats.isEmpty()) System.out.printf("  stat lines left out: %s%n", skippedStats);
@@ -399,20 +324,10 @@ public class Generate {
             out.append("# Where mcMMO has no text in this language, stock is its English: if mcMMO ships the English pull request first,\n");
             out.append("# rebase this one onto that release, set its base to it and run the script again (README).\n");
         }
-        List<String> shorter = new ArrayList<>();
-        for (ShorterName name : SHORTER_NAMES) {
-            if (name.language().equals(language.name())) shorter.add(name.shorter() + " (" + name.name() + ")");
-        }
-        if (!shorter.isEmpty()) {
-            out.append("# Our shorter skill names, which fit a skill button, differ from the pull request's by our choice: ")
-                .append(String.join(", ", shorter)).append(".\n");
-            out.append("# Once mcMMO ships the pull request, its texts take over, its long names included.\n");
-        }
         for (Entry entry : entries) {
             out.append('\n');
             if (entry.englishStock()) out.append("# mcMMO has no text in this language: its stock is mcMMO's English\n");
-            if (entry.adjusted().contains(Reason.MCMMO_NAME)) out.append("# The pull request's text with mcMMO's names (ADJUSTMENTS)\n");
-            if (entry.adjusted().contains(Reason.SHORTER_NAME)) out.append("# The pull request's text with our shorter skill name (ADJUSTMENTS)\n");
+            if (entry.adjusted()) out.append("# The pull request's text with mcMMO's names (ADJUSTMENTS)\n");
             if (entry.stock() != null) out.append("stock.").append(entry.key()).append('=').append(escape(entry.stock())).append('\n');
             out.append("ours.").append(entry.key()).append('=').append(escape(entry.ours())).append('\n');
         }
