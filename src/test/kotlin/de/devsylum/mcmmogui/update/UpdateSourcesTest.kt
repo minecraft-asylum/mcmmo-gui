@@ -87,9 +87,9 @@ class UpdateSourcesTest {
         assertEquals(listOf("paper", "spigot"), release.loaders)
         assertTrue("26.3" in release.gameVersions && "1.21.7" in release.gameVersions && "1.21.6" !in release.gameVersions)
         assertEquals(
-            Release.File(
+            Release.RemoteFile(
                 "https://hangarcdn.papermc.io/plugins/minoneer/mcMMO-GUI/versions/1.2.0/PAPER/mcMMO-GUI-1.2.0.jar", "mcMMO-GUI-1.2.0.jar",
-                "SHA-256", "23552c223ed6ed685cfd2a8a9755612bd1bb85f0057d8dfc3c1a05c3e8042699",
+                Release.Checksum.SHA_256, "23552c223ed6ed685cfd2a8a9755612bd1bb85f0057d8dfc3c1a05c3e8042699",
             ),
             release.file,
         )

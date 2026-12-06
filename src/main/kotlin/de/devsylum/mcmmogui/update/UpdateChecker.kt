@@ -201,7 +201,7 @@ class UpdateChecker(
         }
 
         /** Into [target] only once the download matches its checksum, so a broken one never replaces anything. */
-        internal fun download(http: HttpClient, agent: String, file: Release.File, target: File) {
+        internal fun download(http: HttpClient, agent: String, file: Release.RemoteFile, target: File) {
             val folder = target.absoluteFile.parentFile
             folder.mkdirs()
             val temp = File.createTempFile("mcMMO-GUI-", ".part", folder)
@@ -209,7 +209,7 @@ class UpdateChecker(
                 val uri = URI.create(file.url)
                 val response = http.send(request(uri, agent), HttpResponse.BodyHandlers.ofFile(temp.toPath()))
                 if (response.statusCode() !in 200..299) throw HttpStatus(uri, response.statusCode())
-                if (!file.matches(temp.toPath())) throw IllegalStateException("the download doesn't match its ${file.algorithm}")
+                if (!file.matches(temp.toPath())) throw IllegalStateException("the download doesn't match its ${file.checksum.jdk}")
                 Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } finally {
                 temp.delete()
