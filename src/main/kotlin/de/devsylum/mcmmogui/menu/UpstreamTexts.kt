@@ -5,16 +5,18 @@ import java.util.Locale
 import java.util.Properties
 
 /**
- * The texts of our pull requests on mcMMO that it hasn't shipped yet, for English and German: corrected and added skill
- * guides, ability descriptions, and the German names and stat labels mcMMO has none of, in
- * resources/upstream/locale_<language>.properties. Temporary: they go once mcMMO ships the pull requests.
+ * The texts of our pull requests on mcMMO that it hasn't shipped yet: corrected and added skill guides, in English and
+ * in place of mcMMO's translations that still carry the old facts, ability descriptions, and, in the languages where
+ * mcMMO shows its English for them (mostly the newer skills), names, stat labels and guides in that language, in
+ * resources/upstream/locale_<language>.properties ([LANGUAGES]). Temporary: they go once mcMMO ships the pull
+ * requests, a language's once mcMMO has its own texts.
  *
  * A key shows ours only while mcMMO shows exactly its stock text for it: the text in mcMMO's own file that the pull
- * request replaces, or for German, where mcMMO has no German, its stock English; or nothing at all, where mcMMO has
+ * request replaces, or where mcMMO has none in the language, its stock English; or nothing at all, where mcMMO has
  * no text for the key. So an admin's locale override wins (it differs from stock), and once mcMMO ships a pull request
- * its text differs from the old stock and ours is no longer shown, without a change here. Names and stat labels come
- * only where mcMMO has none in the language, never in place of its own (the data leaves those out), and the texts
- * use mcMMO's names where a pull request renames something. Other languages are untouched.
+ * or a translation its text differs from the old stock and ours is no longer shown, without a change here. Names and
+ * stat labels come only where mcMMO has none in the language, never in place of its own (the data leaves those out),
+ * and the texts use mcMMO's names where a pull request renames something. Languages without a table are untouched.
  *
  * A guide is decided as a whole ([guide]): its sections follow on from each other, so ours are shown only while every
  * section of it we have is stock, and an admin's override of one section, or a mcMMO that shipped part of it, keeps the
@@ -107,14 +109,16 @@ internal class UpstreamTexts(private val read: (String) -> Map<String, Text>, pr
 
         const val SINCE = "2.3.000"
 
-        /** By the bundle mcMMO loaded (LocaleLoader.getCurrentLocale): de_DE's is `de`, en_US's `en_US`. */
-        fun language(locale: Locale): String? = when (locale.language) {
-            "en" -> "en_US"
-            "de" -> "de"
-            else -> null
-        }
+        /**
+         * By the bundle mcMMO loaded (LocaleLoader.getCurrentLocale, made of General.Locale's language and country), as
+         * ResourceBundle finds it: `pt_BR`'s is `pt_BR`, de_DE's `de`; any English is `en_US`, mcMMO's only English.
+         */
+        fun language(locale: Locale): String? =
+            if (locale.language == "en") "en_US"
+            else listOf(locale.language + "_" + locale.country, locale.language).firstOrNull { it in LANGUAGES }
 
-        val LANGUAGES = listOf("en_US", "de")
+        /** The languages with a table: one file each in resources/upstream. */
+        val LANGUAGES = listOf("en_US", "de", "es", "fr", "hu_HU", "it", "ja_JP", "ko", "lt_LT", "pl", "pt_BR", "ru", "zh_CN", "zh_TW")
 
         /** The bundled table for [language]: key → stock and ours. */
         fun bundled(language: String): Map<String, Text> {

@@ -13,8 +13,8 @@ import java.util.logging.Logger
  *
  * - ours only where mcMMO shows its stock text, so an admin's override wins, and a mcMMO that shipped the text too
  *   ([UpstreamTexts]); a guide is decided as a whole ([guideSections]);
- * - English and German only, and only from mcMMO 2.3.000 ([UpstreamTexts.forMcmmo]); names only where mcMMO has none,
- *   which the data decides;
+ * - only in the languages that have a table (UpstreamTexts.LANGUAGES), and only from mcMMO 2.3.000
+ *   ([UpstreamTexts.forMcmmo]); names only where mcMMO has none, which the data decides;
  * - a key the pull requests make the menus read that mcMMO has nowhere is answered `!key!` without asking LocaleLoader,
  *   which would warn in the console ([LocaleKeys]).
  *

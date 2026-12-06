@@ -72,6 +72,34 @@ class TextTest {
     }
 
     @Test
+    fun `Chinese and Japanese lines join without a space, Korean and Latin ones with one`() {
+        // zh_CN as mcMMO writes it, half-width punctuation; a break mid-sentence, after "." and before a Latin word
+        val zhCN = "§3如何使用暴走钻头:\n§e一旦进入这种状态,你约有4秒的时间让工具\n§e点击与挖掘技能兼容的方块,\n" +
+            "§e这样就会激活暴走钻头技能.\n§e它能让你远距离引爆TNT.\n§e只有这样\n§eTNT 才能"
+        assertEquals(
+            listOf(
+                Guide.Block(true, "如何使用暴走钻头:"),
+                Guide.Block(false, "一旦进入这种状态,你约有4秒的时间让工具点击与挖掘技能兼容的方块,这样就会激活暴走钻头技能.它能让你远距离引爆TNT. 只有这样 TNT 才能"),
+            ),
+            Guide.blocks(zhCN),
+        )
+        // zh_TW: full-width marks, a translator's space after one goes as well
+        assertEquals(
+            listOf("掉落頻率取決於寶藏的稀有度和你的淘金者階級。階級越高，找到好寶藏的機率就越大。例如 ：拆解鐵鎬"),
+            Guide.blocks("§e掉落頻率取決於寶藏的稀有度\n§e和你的淘金者階級。階級越高，\n§e找到好寶藏的機率就越大。\n§e例如 ： 拆解鐵鎬").map { it.text },
+        )
+        val jaJP = "§3採掘について：\n§eスーパーブレイカーは、採掘スキルに結びついた\n§eクールダウン付きのアビリティです。\n§e土と砂利では\n§e見つかる宝が違います。"
+        assertEquals(
+            listOf(
+                Guide.Block(true, "採掘について："),
+                Guide.Block(false, "スーパーブレイカーは、採掘スキルに結びついたクールダウン付きのアビリティです。土と砂利では見つかる宝が違います。"),
+            ),
+            Guide.blocks(jaJP),
+        )
+        assertEquals(listOf("채광은 돌과 광석을 캐는 기술입니다. 경험치를 얻으려면"), Guide.blocks("§e채광은 돌과 광석을\n§e캐는 기술입니다.\n§e경험치를 얻으려면").map { it.text })
+    }
+
+    @Test
     fun `a line in another colour is a paragraph of its own`() {
         val blocks = Guide.blocks("§eText eins\n§cAchtung!\n§eText zwei")
         assertEquals(listOf("Text eins", "Achtung!", "Text zwei"), blocks.map { it.text })
