@@ -6,15 +6,15 @@ import java.util.Properties
 
 /**
  * The texts of our pull requests on mcMMO that it hasn't shipped yet, for English and German: corrected and added skill
- * guides, ability descriptions, and the German names and stat labels mcMMO has none of. Generated from the pull requests
- * by scripts/upstream-texts (see its README), into resources/upstream/locale_<language>.properties.
+ * guides, ability descriptions, and the German names and stat labels mcMMO has none of, in
+ * resources/upstream/locale_<language>.properties. Temporary: they go once mcMMO ships the pull requests.
  *
  * A key shows ours only while mcMMO shows exactly its stock text for it: the text in mcMMO's own file that the pull
  * request replaces, or for German, where mcMMO has no German, its stock English; or nothing at all, where mcMMO has
  * no text for the key. So an admin's locale override wins (it differs from stock), and once mcMMO ships a pull request
  * its text differs from the old stock and ours is no longer shown, without a change here. Names and stat labels come
- * only where mcMMO has none in the language, never in place of its own (the script leaves those out), and the texts
- * use mcMMO's names where a pull request renames something (the script's ADJUSTMENTS). Other languages are untouched.
+ * only where mcMMO has none in the language, never in place of its own (the data leaves those out), and the texts
+ * use mcMMO's names where a pull request renames something. Other languages are untouched.
  *
  * A guide is decided as a whole ([guide]): its sections follow on from each other, so ours are shown only while every
  * section of it we have is stock, and an admin's override of one section, or a mcMMO that shipped part of it, keeps the

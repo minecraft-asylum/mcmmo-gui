@@ -211,7 +211,7 @@ class UpstreamTextsTest {
     /**
      * Every stock text in the tables is what mcMMO 2.3.002 ships: its own, for German its English where it has no
      * German, or none at all. When the plugin moves to a release that shipped a pull request, this fails for its
-     * keys: the tables are then due for removal (scripts/upstream-texts/README.md).
+     * keys: the tables are then due for removal.
      */
     @Test
     fun `every stock text is what mcMMO 2_3_002 ships, and each applies there`() {
@@ -309,7 +309,7 @@ class UpstreamTextsTest {
 
     /**
      * Where the German pull request renames something mcMMO has a name for, the menus keep mcMMO's name, and so do the
-     * texts of ours: none uses the pull request's name (scripts/upstream-texts, ADJUSTMENTS).
+     * texts of ours: none uses the pull request's name.
      */
     @Test
     fun `our German texts call things by mcMMO's names`() {
@@ -392,7 +392,7 @@ class UpstreamTextsTest {
 
         fun isName(key: String) = key.startsWith("Overhaul.Name.") || (".SubSkill." in key && key.endsWith(".Name"))
 
-        /** The kinds scripts/upstream-texts takes; null for any other key. */
+        /** The kinds of keys the tables hold; null for any other key. */
         fun kind(key: String): String? = when {
             key.matches(Regex("Guides\\.[A-Z][a-z]+\\.Section\\.\\d+")) -> "guide"
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Description")) || key.matches(Regex("Commands\\.XPGain\\.[A-Z][a-z]+")) -> "description"
