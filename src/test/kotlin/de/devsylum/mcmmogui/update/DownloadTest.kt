@@ -6,7 +6,6 @@ import java.net.InetSocketAddress
 import java.net.http.HttpClient
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.HexFormat
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,14 +42,14 @@ class DownloadTest {
 
     private fun url(path: String) = "http://127.0.0.1:${server.address.port}/$path"
 
-    private fun hash(algorithm: String) = HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(jar))
+    private fun hash(checksum: Release.Checksum) = MessageDigest.getInstance(checksum.jdk).digest(jar).toHexString()
 
     @Test
     fun `a download that matches its SHA-256 or SHA-512 replaces the staged jar`() {
         val target = File(folder, "mcMMO-GUI.jar")
-        for (algorithm in listOf("SHA-256", "SHA-512")) {
+        for (checksum in Release.Checksum.entries) {
             target.writeText("old")
-            UpdateChecker.download(http, "test", Release.File(url("mcMMO-GUI.jar"), "mcMMO-GUI.jar", algorithm, hash(algorithm).uppercase()), target)
+            UpdateChecker.download(http, "test", Release.RemoteFile(url("mcMMO-GUI.jar"), "mcMMO-GUI.jar", checksum, hash(checksum).uppercase()), target)
             assertContentEquals(jar, target.readBytes())
         }
         assertEquals(listOf("mcMMO-GUI.jar"), folder.list()!!.toList())
@@ -61,10 +60,10 @@ class DownloadTest {
         val target = File(folder, "mcMMO-GUI.jar")
         target.writeText("old")
         // 1.2.0's SHA-256 on Hangar, which these bytes aren't
-        val wrong = Release.File(url("mcMMO-GUI.jar"), "mcMMO-GUI.jar", "SHA-256", "23552c223ed6ed685cfd2a8a9755612bd1bb85f0057d8dfc3c1a05c3e8042699")
+        val wrong = Release.RemoteFile(url("mcMMO-GUI.jar"), "mcMMO-GUI.jar", Release.Checksum.SHA_256, "23552c223ed6ed685cfd2a8a9755612bd1bb85f0057d8dfc3c1a05c3e8042699")
         val e = assertFailsWith<IllegalStateException> { UpdateChecker.download(http, "test", wrong, target) }
         assertEquals("the download doesn't match its SHA-256", e.message)
-        val missing = Release.File(url("gone.jar"), "gone.jar", "SHA-256", hash("SHA-256"))
+        val missing = Release.RemoteFile(url("gone.jar"), "gone.jar", Release.Checksum.SHA_256, hash(Release.Checksum.SHA_256))
         assertEquals(404, assertFailsWith<HttpStatus> { UpdateChecker.download(http, "test", missing, target) }.status)
         assertEquals("old", target.readText())
         assertTrue(folder.list()!!.none { it.endsWith(".part") })

@@ -22,7 +22,7 @@ class UpdatesTest {
         val release = list(version("1.2.0")).single()
         assertEquals("1.2.0", release.version)
         assertEquals(listOf("paper", "spigot"), release.loaders)
-        assertEquals(Release.File("https://cdn.modrinth.com/x/1.2.0.jar", "mcMMO-GUI-1.2.0.jar", "SHA-512", "ab12"), release.file)
+        assertEquals(Release.RemoteFile("https://cdn.modrinth.com/x/1.2.0.jar", "mcMMO-GUI-1.2.0.jar", Release.Checksum.SHA_512, "ab12"), release.file)
         assertEquals("https://modrinth.com/plugin/mcmmo-gui/version/1.2.0", release.page)
         assertNull(Release.parseList("{\"error\": \"not_found\"}"))
         assertEquals(emptyList(), Release.parseList("[{\"version_number\": \"1.0.0\"}]"))

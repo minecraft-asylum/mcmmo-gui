@@ -3,11 +3,12 @@ package de.devsylum.mcmmogui.update
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import java.nio.file.Files
+import java.io.OutputStream
 import java.nio.file.Path
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.time.Instant
-import java.util.HexFormat
+import kotlin.io.path.inputStream
 
 data class Release(
     val version: String,
@@ -16,13 +17,19 @@ data class Release(
     val published: Instant,
     val gameVersions: List<String>,
     val loaders: List<String>,
-    val file: File?,
+    val file: RemoteFile?,
     val page: String,
 ) {
-    /** [algorithm] as [MessageDigest] names it: Modrinth gives SHA-512, Hangar SHA-256. */
-    data class File(val url: String, val filename: String, val algorithm: String, val hash: String) {
-        fun matches(path: Path): Boolean =
-            HexFormat.of().formatHex(MessageDigest.getInstance(algorithm).digest(Files.readAllBytes(path))).equals(hash, ignoreCase = true)
+    /** Modrinth gives SHA-512, Hangar SHA-256; [jdk] is the name [MessageDigest] knows it by. */
+    enum class Checksum(val jdk: String) { SHA_512("SHA-512"), SHA_256("SHA-256") }
+
+    /** The release's jar where it can be downloaded, with the hex [hash] its listing gives. */
+    data class RemoteFile(val url: String, val filename: String, val checksum: Checksum, val hash: String) {
+        fun matches(path: Path): Boolean {
+            val digest = MessageDigest.getInstance(checksum.jdk)
+            DigestInputStream(path.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            return digest.digest().toHexString().equals(hash, ignoreCase = true)
+        }
     }
 
     companion object {
@@ -61,14 +68,14 @@ data class Release(
         }
 
         // Modrinth takes the first file as the primary one when none is marked
-        private fun primary(json: JsonObject): File? {
+        private fun primary(json: JsonObject): RemoteFile? {
             val files = json.get("files")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
             val parsed = files.mapNotNull { element ->
                 val file = element as? JsonObject ?: return@mapNotNull null
                 val url = file.string("url") ?: return@mapNotNull null
                 val name = file.string("filename") ?: return@mapNotNull null
                 val sha512 = (file.get("hashes") as? JsonObject)?.string("sha512") ?: return@mapNotNull null
-                (file.get("primary")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) to File(url, name, "SHA-512", sha512)
+                (file.get("primary")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) to RemoteFile(url, name, Checksum.SHA_512, sha512)
             }
             return (parsed.firstOrNull { it.first } ?: parsed.firstOrNull())?.second
         }
@@ -82,7 +89,7 @@ data class Release(
             val paper = (json.get("downloads") as? JsonObject)?.get("PAPER") as? JsonObject
             val info = paper?.get("fileInfo") as? JsonObject
             val file = paper?.string("downloadUrl")?.let { url ->
-                File(url, info?.string("name") ?: return@let null, "SHA-256", info.string("sha256Hash") ?: return@let null)
+                RemoteFile(url, info?.string("name") ?: return@let null, Checksum.SHA_256, info.string("sha256Hash") ?: return@let null)
             }
             return Release(version, channel.lowercase(), published, minecraft, listOf("paper", "spigot"), file, "$HANGAR_PAGE/versions/$version")
         }
