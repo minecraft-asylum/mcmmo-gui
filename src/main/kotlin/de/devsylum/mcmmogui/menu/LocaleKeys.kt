@@ -14,7 +14,7 @@ import java.util.ResourceBundle
  * locale is reloaded (2.3.000 to 2.3.002, and mcMMO's master). Keys containing "Guides" are exempt there, so the guide
  * sections the pull requests' texts (UpstreamTexts) add don't warn today; the keys that would are the others the tables
  * make the menus read, their stat lines, where the data was taken from another release than the one running (a stat
- * line a later mcMMO added, read on an earlier one). McmmoSource reads those keys through [read], which answers a key
+ * line a later mcMMO added, read on an earlier one). McmmoLocale reads those keys through [read], which answers a key
  * mcMMO lacks as LocaleLoader would, `!key!`, without asking it; it checks guide sections too, so a mcMMO that drops
  * the exemption stays silent.
  *
@@ -24,9 +24,9 @@ import java.util.ResourceBundle
  * read as mcMMO reads it (UTF-8, none where it can't be read), so a key only an admin's override has is asked too, and
  * their text still wins.
  *
- * mcMMO reads the override file when it first loads its locale (on its own start, at the latest when McmmoSource asks
+ * mcMMO reads the override file when it first loads its locale (on its own start, at the latest when McmmoLocale asks
  * for its locale on enable) and again on /mcreloadlocale, which bumps LocaleLoader.getLocaleGeneration ([generation]).
- * This reads it on [load], which McmmoSource calls right after that first load, and again when the generation has changed, at the next [has]: so an admin who edits the file
+ * This reads it on [load], which McmmoLocale calls right after that first load, and again when the generation has changed, at the next [has]: so an admin who edits the file
  * after a reload and opens a menu before reloading again is ahead of mcMMO by that edit, a key only the edit added
  * can cost one console warning, and one it removed shows as missing until the next reload. Where the generation is
  * missing (no release from 2.3.000 on lacks it), the file's time and size decide when to read it again.

@@ -51,7 +51,7 @@ class UpstreamTextsTest {
     /** LocaleLoader.getString as a server with [file]'s texts (as the file writes them) gives them: `!key!` for one it lacks. */
     private fun loader(file: Map<String, String?>): (String) -> String = { key -> file[key]?.let(colors) ?: "!$key!" }
 
-    /** The guide's sections as McmmoSource.guideSections reads them, with ours where they apply. */
+    /** The guide's sections as McmmoLocale.guideSections reads them, with ours where they apply. */
     private fun guide(texts: UpstreamTexts, locale: Locale, skill: String, read: (String) -> String): List<String> {
         val ours = texts.guide(locale, skill, read)
         return (0 until 10).map { "Guides.$skill.Section.$it" }.map { ours[it] ?: read(it) }.takeWhile { !it.startsWith("!") }
@@ -261,7 +261,7 @@ class UpstreamTextsTest {
         }
     }
 
-    /** A skill's guide pages, ours where they apply, run on from section 0 as McmmoSource.guideSections reads them. */
+    /** A skill's guide pages, ours where they apply, run on from section 0 as McmmoLocale.guideSections reads them. */
     @Test
     fun `with ours every skill's guide runs on without a gap`() {
         val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
@@ -319,7 +319,7 @@ class UpstreamTextsTest {
     }
 
     /**
-     * As McmmoSource reads them, through LocaleKeys.read, the tables never ask LocaleLoader for a key it would warn about:
+     * As McmmoLocale reads them, through LocaleKeys.read, the tables never ask LocaleLoader for a key it would warn about:
      * one mcMMO 2.3.002 has no text for and that doesn't contain "Guides" (LocaleLoader.getRawString). The bundled tables
      * bring none today (the keys 2.3.002 lacks are guide sections, which it doesn't warn about), so a stat line of a later
      * mcMMO stands in for the case that must stay silent, and is asked for without LocaleKeys. LocaleKeys agrees with
@@ -335,7 +335,7 @@ class UpstreamTextsTest {
             val own = if (language == "de") de else en
             val table = tables(language)
             for (key in table.keys) assertEquals(own.containsKey(key) || en.containsKey(key), keys.has(locale, key), "$language $key")
-            /** The keys LocaleLoader would warn about, reading the tables as McmmoSource does, with or without LocaleKeys. */
+            /** The keys LocaleLoader would warn about, reading the tables as McmmoLocale does, with or without LocaleKeys. */
             fun warned(guarded: Boolean): Set<String> {
                 val warned = sortedSetOf<String>()
                 val ask = { key: String ->
@@ -343,10 +343,10 @@ class UpstreamTextsTest {
                 }
                 val read = { key: String -> if (guarded) keys.read(locale, key, ask) else ask(key) }
                 for (skill in table.keys.map { it.substringBefore('.') }.toSet() + table.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }) {
-                    // As McmmoSource.guideSections: ours, else LocaleLoader's, up to the first missing
+                    // As McmmoLocale.guideSections: ours, else LocaleLoader's, up to the first missing
                     val ours = texts.guide(locale, skill, read)
                     for (key in (0 until 10).map { "Guides.$skill.Section.$it" }) if ((ours[key] ?: read(key)).startsWith("!")) break
-                    // As McmmoSource.statLines
+                    // As McmmoLocale.stats
                     texts.stats(locale, skill, listOf("§3Line: §a1"), read)
                 }
                 return warned

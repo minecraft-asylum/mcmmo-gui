@@ -52,7 +52,7 @@ internal class UpstreamTexts(private val read: (String) -> Map<String, Text>, pr
     /**
      * Ours for the sections of [skill]'s guide (`Guides.Mining.Section.0` → text), if mcMMO shows stock for every
      * section of it we have; else none, and the guide is mcMMO's as it stands. [current] is LocaleLoader's text for a key,
-     * `!key!` where mcMMO has none (McmmoSource doesn't ask LocaleLoader for those: LocaleKeys).
+     * `!key!` where mcMMO has none (McmmoLocale doesn't ask LocaleLoader for those: LocaleKeys).
      */
     fun guide(locale: Locale, skill: String, current: (String) -> String): Map<String, String> {
         val sections = table(locale)?.guides?.get(skill) ?: return emptyMap()
