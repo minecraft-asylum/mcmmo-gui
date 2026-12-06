@@ -155,16 +155,17 @@ public class Generate {
     }
 
     /**
-     * [name] anywhere in [text], in any case or inflection (as part of a word, hyphenated, with ss for ß), read without
-     * colour codes and line breaks.
+     * [name] anywhere in [text], in any case or inflection (as part of a word, hyphenated, also across a line break,
+     * with ss for ß and a for ä, as in a plural with umlaut), read without colour codes and line breaks.
      */
     static boolean contains(String text, String name) {
-        String plain = text.replaceAll("&[0-9a-fk-or]|\\[\\[[A-Z_]+]]", "").replaceAll("\\s+", " ");
+        String plain = text.replaceAll("&[0-9a-fk-or]|\\[\\[[A-Z_]+]]", "").replaceAll("-[ \\t]*\\n\\s*", "").replaceAll("\\s+", " ");
         return folded(plain).contains(folded(name));
     }
 
     static String folded(String text) {
-        return text.toLowerCase(Locale.ROOT).replace("ß", "ss").replace("-", "").replace("\u00AD", "");
+        return text.toLowerCase(Locale.ROOT).replace("ß", "ss").replace("ä", "a").replace("ö", "o").replace("ü", "u")
+                .replace("-", "").replace("\u00AD", "");
     }
 
     static int occurrences(String text, String part) {
