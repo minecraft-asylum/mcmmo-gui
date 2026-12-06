@@ -21,12 +21,13 @@ class TextsTest {
 
     private val placeholder = Regex("\\{\\d}")
 
+    /** Tile names (menu.tile-name.<name>) are a language's own, not translations of English ones. */
     @Test
     fun `every bundled locale has every English text, with the same placeholders`() {
         val english = bundled("en_US")
         for (name in Texts.BUNDLED) {
             val locale = bundled(name)
-            assertEquals(english.stringPropertyNames(), locale.stringPropertyNames(), name)
+            assertEquals(english.stringPropertyNames(), locale.stringPropertyNames().filterNot { it.startsWith("menu.tile-name.") }.toSet(), name)
             for (key in english.stringPropertyNames()) {
                 val expected = placeholder.findAll(english.getProperty(key)).map { it.value }.toSet()
                 assertEquals(expected, placeholder.findAll(locale.getProperty(key)).map { it.value }.toSet(), "$name $key")

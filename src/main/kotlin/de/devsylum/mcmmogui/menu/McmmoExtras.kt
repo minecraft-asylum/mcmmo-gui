@@ -10,7 +10,6 @@ import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.datatypes.skills.SubSkillType
 import com.gmail.nossr50.datatypes.treasure.Rarity
 import com.gmail.nossr50.datatypes.treasure.Treasure
-import com.gmail.nossr50.locale.LocaleLoader
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.Permissions
 import com.gmail.nossr50.util.random.ProbabilityUtil
@@ -89,7 +88,7 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
         }
     }
 
-    private fun subName(sub: SubSkillType): String = Legacy.strip(sub.localeName).trim()
+    private fun subName(sub: SubSkillType): String = source.name(sub)
 
     /**
      * As FishingCommand reads its drop-rate line: getItemDropRate at the player's loot tier, so the two agree. Below
@@ -100,7 +99,7 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
         val config = FishingTreasureConfig.getInstance()
         val max = RankUtils.getHighestRank(sub)
         val shown = tier.coerceIn(1, maxOf(1, max))
-        val names = Extras.rarityNames(LocaleLoader.getString("Fishing.SubSkill.TreasureHunter.Stat.Extra"))
+        val names = Extras.rarityNames(source.locale.raw("Fishing.SubSkill.TreasureHunter.Stat.Extra"))
         val rows = Extras.RARITIES.mapIndexed { i, (rarity, _) ->
             val r = enumValueOf<Rarity>(rarity)
             val (name, colour) = names?.get(i) ?: (Extras.rarityFallback(i) to Extras.rarityColour(i))
@@ -367,7 +366,7 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
     fun capped(mmo: McMMOPlayer, skill: PrimarySkillType): Boolean = optional("level cap", false) { mmo.hasReachedLevelCap(skill) }
 
     private fun word(key: String, fallback: String): String =
-        LocaleLoader.getString(key).takeUnless(Legacy::missing)?.let { Legacy.strip(it).trim() } ?: fallback
+        source.locale.raw(key).takeUnless(Legacy::missing)?.let { Legacy.strip(it).trim() } ?: fallback
 
     private fun rounded(x: Double): Double = Math.round(x * 100) / 100.0
 

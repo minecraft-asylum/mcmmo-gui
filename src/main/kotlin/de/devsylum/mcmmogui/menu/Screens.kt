@@ -181,13 +181,21 @@ object Screens {
         return Screen(title, body, buttons + button(BACK, null, width, back, clicks), columns, exit = null)
     }
 
+    /**
+     * A skill's name on its tile: the locale's shorter one (`menu.tile-name.<name>`) where the name with its level
+     * doesn't fit, otherwise the name. Only for exactly that name, so an admin's own name or another mcMMO's is shown
+     * as it is. The tooltip, titles and everything else keep the name.
+     */
+    fun tileName(name: String): String = Texts.current.find("menu.tile-name.$name") ?: name
+
     internal fun skillButton(entry: SkillEntry, words: Words, noIcon: Boolean, clicks: Clicks, of: Nav.Player? = null): Button {
         val level = " " + Format.number(entry.level)
+        val shown = tileName(entry.name)
         val sprite = if (noIcon) null else sprite(entry.icon)
-        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(entry.name + level), OVERVIEW_BUTTON_WIDTH)
+        val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(shown + level), OVERVIEW_BUTTON_WIDTH)
         val nameColor = if (entry.enabled) null else UNAVAILABLE
         val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
-        val name = Component.textOfChildren(text(entry.name, nameColor), text(level, levelColor))
+        val name = Component.textOfChildren(text(shown, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
         return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
     }

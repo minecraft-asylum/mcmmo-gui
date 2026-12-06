@@ -9,7 +9,6 @@ import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import com.gmail.nossr50.datatypes.skills.SubSkillType
 import com.gmail.nossr50.listeners.InteractionManager
-import com.gmail.nossr50.locale.LocaleLoader
 import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.Permissions
 import com.gmail.nossr50.util.commands.CommandUtils
@@ -42,6 +41,12 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     private val tools: SkillTools get() = mcMMO.p.skillTools
 
+    /** What [optional] has said it goes without, each once. */
+    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** mcMMO's locale texts, with our pull requests' where they apply; reads the admin's override file now, on enable. */
+    internal val locale: McmmoLocale = McmmoLocale.forMcmmo(mcmmoVersion, logger)
+
     private val icons: Icons
         get() = optional("anvil icons", Icons()) {
             Icons(
@@ -55,7 +60,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     fun pendingLoad(): String = text("Profile.PendingLoad")
 
-    fun words(): Words = Words.read { LocaleLoader.getString(it) }
+    fun words(): Words = Words.read { locale.raw(it) }
 
     fun noConsole(): String = text("Commands.NoConsole")
 
@@ -67,7 +72,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     /** mcMMO's "Proper usage is /[command] <[argument]>", in its own red. */
     fun usage(command: String, argument: String): Component =
-        LegacyComponentSerializer.legacySection().deserialize(LocaleLoader.getString("Commands.Usage.1", command, "<$argument>"))
+        LegacyComponentSerializer.legacySection().deserialize(locale.raw("Commands.Usage.1", command, "<$argument>"))
 
     /**
      * [player] and [mmo] are null for a player read from the database: then every skill and ability counts as theirs,
@@ -133,8 +138,12 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     fun name(skill: PrimarySkillType): String = Legacy.strip(
         // Workaround for mcMMO 2.2, whose getLocalizedSkillName reads the chat headers' name, in capitals (MINING):
         // the key 2.3's reads
-        if (before23) LocaleLoader.getString("Overhaul.Name." + capitalized(skill)) else tools.getLocalizedSkillName(skill),
+        if (before23) locale.raw("Overhaul.Name." + capitalized(skill))
+        else locale.named("Overhaul.Name." + capitalized(skill), tools.getLocalizedSkillName(skill)),
     )
+
+    /** An ability's name, as the abilities list shows it. */
+    fun name(sub: SubSkillType): String = Legacy.strip(locale.named(sub.localeKeyRoot + NAME, sub.localeName)).trim()
 
     /**
      * As /mctop reads a skill: English, the locale's name, or the enum name; only the skills this mcMMO runs. On mcMMO
@@ -143,6 +152,8 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     fun match(name: String): PrimarySkillType? =
         (PrimarySkillType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: tools.matchSkill(name))
             ?.takeIf(::hasCommand)
+            // A name the menus show that mcMMO doesn't have (UpstreamTexts)
+            ?: if (locale.showsOurs) skills().firstOrNull { name(it).equals(name, ignoreCase = true) } else null
 
     /** The skills this mcMMO runs here, in enum order. */
     fun skills(): List<PrimarySkillType> = PrimarySkillType.entries.filter(::hasCommand)
@@ -160,7 +171,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             player = player,
         )
 
-    fun hiddenName(): String = LocaleLoader.getString("JSON.Hover.Mystery")
+    fun hiddenName(): String = locale.raw("JSON.Hover.Mystery")
         .takeUnless(Legacy::missing)?.let { Legacy.strip(it).trim() }?.ifEmpty { null } ?: Screens.HIDDEN
 
     /** The selection /<skill> lists (TextComponentFactory.appendSubSkillTextComponents). */
@@ -171,24 +182,29 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
         val abilities = mutableListOf<Ability>()
         for (sub in SubSkillType.entries) {
             if (sub.parentSkill != skill || !enabled(sub) || InteractionManager.hasSubSkill(sub)) continue
-            abilities += ability(sub.localeName, sub.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
+            abilities += ability(sub, sub.localeName, sub.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
         }
         // Sub-skills mcMMO built as classes (Acrobatics' Roll) are not in SubSkillType's list above
         for (sub in InteractionManager.getSubSkillList()) {
             if (sub.primarySkill != skill || !enabled(sub.subSkillType)) continue
-            abilities += ability(sub.niceName, sub.subSkillType.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
+            abilities += ability(sub.subSkillType, sub.niceName, sub.subSkillType.localeDescription, sub.numRanks, level) { RankUtils.getRankUnlockLevel(sub, it) }
         }
         return abilities
     }
 
-    /** The rank as RankUtils.getRank counts it, which needs the player online. */
-    private fun ability(name: String, description: String, ranks: Int, level: Int, levelOf: (Int) -> Int): Ability {
+    /**
+     * The rank as RankUtils.getRank counts it, which needs the player online. [localeName] and [localeDescription] are
+     * mcMMO's, read under [sub]'s keys (Roll's too, which reads them itself).
+     */
+    private fun ability(sub: SubSkillType, localeName: String, localeDescription: String, ranks: Int, level: Int, levelOf: (Int) -> Int): Ability {
+        val name = Legacy.strip(locale.named(sub.localeKeyRoot + NAME, localeName))
+        val description = clean(locale.named(sub.localeKeyRoot + DESCRIPTION, localeDescription))
         // No ranks: unlocked from the start, and the rank config has no unlock level to ask for
-        if (ranks <= 0) return Ability(Legacy.strip(name), clean(description), -1, 0, 0, null)
+        if (ranks <= 0) return Ability(name, description, -1, 0, 0, null)
         val rank = (ranks downTo 1).firstOrNull { level >= levelOf(it) } ?: 0
         return Ability(
-            name = Legacy.strip(name),
-            description = clean(description),
+            name = name,
+            description = description,
             rank = rank,
             maxRank = ranks,
             unlockLevel = levelOf(1),
@@ -219,7 +235,8 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             members.permissionsCheck.invokeWithArguments(command, player)
             members.dataCalculations.invokeWithArguments(command, player, level)
             @Suppress("UNCHECKED_CAST")
-            (members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>)
+            val lines = members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>
+            locale.stats(capitalized(skill), lines)
         } catch (e: Exception) {
             statsBroken = true
             logger.warning("Could not read mcMMO's stat lines; skill pages go without them: $e")
@@ -263,21 +280,17 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
         val ability = tools.getSuperAbility(skill) ?: return null
         if (!ability.getPermissions(player) || !tools.isSuperAbilityUnlocked(skill, player)) return null
         val seconds = mmo.calculateTimeRemaining(ability)
-        val line = if (seconds <= 0) text("Commands.Cooldowns.Row.Y", ability.localizedName)
-        else text("Commands.Cooldowns.Row.N", ability.localizedName, seconds)
+        // The super ability's name is its sub-skill's (Mining.SubSkill.SuperBreaker.Name), as the abilities list shows it;
+        // abilities mcMMO only reserves (Maces' and others') have none
+        val localized = ability.localizedName
+        val name = ability.subSkillTypeDefinition?.let { locale.named(it.localeKeyRoot + NAME, localized) } ?: localized
+        val line = if (seconds <= 0) text("Commands.Cooldowns.Row.Y", name)
+        else text("Commands.Cooldowns.Row.N", name, seconds)
         return line.trim()
     }
 
-    /** As SkillGuideCommand reads them: up to the first missing one. */
-    fun guideSections(skill: PrimarySkillType): List<String> {
-        val sections = mutableListOf<String>()
-        for (i in 0 until MAX_GUIDE_SECTIONS) {
-            val section = LocaleLoader.getString("Guides." + capitalized(skill) + ".Section." + i)
-            if (section.startsWith("!")) break
-            sections += section
-        }
-        return sections
-    }
+    /** As SkillGuideCommand reads them, ours where they apply (McmmoLocale.guideSections). */
+    fun guideSections(skill: PrimarySkillType): List<String> = locale.guideSections(capitalized(skill))
 
     fun guide(skill: PrimarySkillType): GuidePage? {
         val sections = guideSections(skill).ifEmpty { return null }
@@ -357,7 +370,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     fun notLoadedMessage(): Component = chat("Commands.NotLoaded")
 
-    private fun chat(key: String): Component = LegacyComponentSerializer.legacySection().deserialize(LocaleLoader.getString(key))
+    private fun chat(key: String): Component = LegacyComponentSerializer.legacySection().deserialize(locale.raw(key))
 
     /** Not loaded when the database has none. */
     fun readProfile(name: String): PlayerProfile = mcMMO.getDatabaseManager().loadPlayerProfile(name)
@@ -381,7 +394,7 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     }
 
     /** McmmoReleasesTest checks every key the menu reads in each mcMMO release: add a new key there too. */
-    private fun text(key: String, vararg args: Any): String = Legacy.strip(LocaleLoader.getString(key, *args)).trim()
+    private fun text(key: String, vararg args: Any): String = Legacy.strip(locale.text(key, *args)).trim()
 
     /** As StringUtils.getCapitalized writes a skill in mcMMO's locale keys. */
     private fun capitalized(skill: PrimarySkillType): String =
@@ -402,7 +415,6 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
     /** mcMMO's name for players who lost theirs to someone else. */
     fun isPlaceholder(name: String): Boolean = PLACEHOLDER_NAMES.any { it.equals(name, ignoreCase = true) }
 
-    private val broken = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** For what only decorates a screen: [fallback] if a change in mcMMO broke [read], logged once per [what]. */
     private fun <T> optional(what: String, fallback: T, read: () -> T): T = try {
@@ -417,7 +429,8 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     companion object {
         private const val INSPECT = "inspect"
-        private const val MAX_GUIDE_SECTIONS = 10
+        private const val NAME = ".Name"
+        private const val DESCRIPTION = ".Description"
         private const val DEFAULT_INSPECT_DISTANCE = 30.0
 
         private val PLACEHOLDER_NAMES = listOf("_INVALID_OLD_USERNAME_", "_INVALID_OLD_USERNAME_'")

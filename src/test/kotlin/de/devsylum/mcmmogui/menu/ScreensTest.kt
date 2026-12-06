@@ -90,6 +90,26 @@ class ScreensTest {
     }
 
     @Test
+    fun `overview - a tile shows the locale's shorter name for exactly that name, the tooltip the name`() {
+        fun tile(name: String, bedrock: Boolean = false, of: Nav.Player? = null): Button {
+            val entry = SkillEntry("CROSSBOWS", name, "crossbow", 1000, 0, 100)
+            return Screens.overview(Overview(1000, null, listOf(entry)), words, bedrock, clicks, of = of).buttons.first()
+        }
+        for (bedrock in listOf(false, true)) {
+            for (of in listOf(null, Nav.Player("Notch", Nav.Overview))) {
+                val button = tile("Armbrustschießen", bedrock, of)
+                assertEquals("Armbrust 1.000", plain(button.label).trim())
+                assertEquals("Armbrustschießen", plain(button.tooltip!!).lines().first())
+            }
+        }
+        assertEquals("Streitkolben 1.000", plain(tile("Streitkolbenkampf").label).trim())
+        // An admin's own name, or the name in another language, as it is
+        assertEquals("Armbrustschießen! 1.000", plain(tile("Armbrustschießen!").label).trim())
+        Texts.current = Texts.load(java.util.Locale.US)
+        assertEquals("Armbrustschießen 1,000", plain(tile("Armbrustschießen").label).trim())
+    }
+
+    @Test
     fun `overview - the place after the power level is white, only the separator soft`() {
         val screen = Screens.overview(overview, words, bedrock = false, clicks)
         assertEquals(
@@ -121,7 +141,7 @@ class ScreensTest {
         val screen = Screens.overview(overview, words, bedrock = false, clicks)
         for (button in screen.buttons) {
             val width = LabelWidth.of(plain(button.label).trimStart()) + (if (hasObject(button.label)) LabelWidth.ICON else 0)
-            assertTrue(LabelWidth.fits(width, 110), "${plain(button.label)}: $width px")
+            assertTrue(LabelWidth.fits(width, Screens.OVERVIEW_BUTTON_WIDTH), "${plain(button.label)}: $width px")
         }
         // A short name keeps its icon, a long one loses it rather than scroll
         assertTrue(hasObject(screen.buttons[names.indexOf("Bergbau")].label))
