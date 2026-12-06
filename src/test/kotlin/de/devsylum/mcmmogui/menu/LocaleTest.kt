@@ -1,11 +1,14 @@
 package de.devsylum.mcmmogui.menu
 
+import com.gmail.nossr50.locale.LocaleLoader
+import de.devsylum.mcmmogui.text.Format
 import de.devsylum.mcmmogui.text.Texts
 import de.devsylum.mcmmogui.text.Guide
 import de.devsylum.mcmmogui.text.LabelWidth
 import de.devsylum.mcmmogui.text.Legacy
 import java.util.Properties
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Against the locales mcMMO 2.3.002 ships: German (General.Locale: de_DE), whose words are longest, and English. */
@@ -61,16 +64,54 @@ class LocaleTest {
     }
 
     /**
-     * A three-digit level: at 1.000 and above, Bogenschießen, Kräuterkunde and Schwertkampf scroll on their tile, as
-     * mcMMO names them; a shorter tile name for them would go in locale_de.properties (menu.tile-name).
+     * Each skill's tile, as the overview shows it on mcMMO 2.3.002 in every language: mcMMO's name, ours where mcMMO
+     * has none (UpstreamTexts), the locale's tile name where it sets one (menu.tile-name). Every one fits with a
+     * three-digit level but those in [scrollFromLevel1]; from level 1,000 those in [scrollFromLevel1000] scroll. None
+     * of them has a natural shorter form, and a tile name would replace the name at every level, so they are left to
+     * scroll rather than forced.
      */
     @Test
-    fun `every German skill name fits its tile with a three-digit level`() {
-        for (skill in skills) {
-            val label = Screens.tileName(Legacy.strip(get("Overhaul.Name.$skill") ?: continue)) + " 999"
-            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH), "$label: ${LabelWidth.of(label)} px")
+    fun `every skill name fits its tile with a three-digit level, in every language`() {
+        val upstream = UpstreamTexts(UpstreamTexts::bundled, LocaleLoader::addColors)
+        // By language, the tiles that scroll at a level: 999 and 1,000 as the locale writes them
+        val scrolls = listOf(999, 1000).associateWith { sortedMapOf<String, Set<String>>() }
+        for (name in Texts.BUNDLED) {
+            val locale = Texts.parse(name)
+            Texts.current = Texts.load(locale)
+            val mcmmo = locale(name)
+            for (skill in skills) {
+                val key = "Overhaul.Name.$skill"
+                val tile = Screens.tileName(Legacy.strip(upstream.apply(locale, key, LocaleLoader.addColors(mcmmo.getProperty(key) ?: en.getProperty(key)))))
+                for ((level, scrolling) in scrolls) {
+                    val label = tile + " " + Format.number(level)
+                    if (!LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH)) scrolling[name] = scrolling[name].orEmpty() + tile
+                }
+            }
         }
+        assertEquals<Map<String, Set<String>>>(scrollFromLevel1, scrolls.getValue(999), "at level 999")
+        assertEquals<Map<String, Set<String>>>(scrollFromLevel1000, scrolls.getValue(1000), "at level 1,000")
     }
+
+    /** By language, the tiles that scroll at any level: mcMMO's name, too long for a tile, with no natural shorter form. */
+    private val scrollFromLevel1: Map<String, Set<String>> = sortedMapOf(
+        // Salvage: "Bontás" or "Hasznosítás" would read as something else
+        "hu_HU" to setOf("Újrahasznosítás"),
+    )
+
+    /**
+     * By language, the tiles that scroll from level 1,000 on: mcMMO's own names but the lt_LT three (already its tile
+     * names), none with a shorter form players would know. German has tile names for all of its (locale_de).
+     */
+    private val scrollFromLevel1000: Map<String, Set<String>> = sortedMapOf(
+        "es" to setOf("Herboristería", "Recuperación", "Domesticación"),
+        "fr" to setOf("Herboristerie", "Récupération", "Apprivoisement", "Bûcheronnage"),
+        "hu_HU" to setOf("Újrahasznosítás"),
+        "it" to setOf("Domesticazione"),
+        "lt_LT" to setOf("Lankininkystė", "Prijaukinimas", "Beginklė kova"),
+        "pl" to setOf("Niezręczność"),
+        "pt_BR" to setOf("Adestramento"),
+        "ru" to setOf("Травничество", "Лесорубство"),
+    )
 
     @Test
     fun `the places of a player come out clean`() {

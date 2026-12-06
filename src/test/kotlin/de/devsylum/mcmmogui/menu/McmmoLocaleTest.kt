@@ -109,8 +109,8 @@ class McmmoLocaleTest {
     }
 
     @Test
-    fun `only English and German`() {
-        locale = Locale.FRENCH
+    fun `a language without a table of ours is mcMMO's`() {
+        locale = Locale.of("nl")
         val texts = texts()
         assertEquals("Stock XP", texts.text("Commands.XPGain.Maces"))
         assertEquals("Crush", texts.named("Maces.SubSkill.Crush.Name", "Crush"))

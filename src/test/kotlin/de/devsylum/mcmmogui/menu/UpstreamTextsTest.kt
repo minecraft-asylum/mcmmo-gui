@@ -47,7 +47,7 @@ class UpstreamTextsTest {
         ),
     )
 
-    private val texts = UpstreamTexts(table::getValue, colors)
+    private val texts = UpstreamTexts({ table[it].orEmpty() }, colors)
 
     private fun shown(locale: Locale, key: String, file: String) = texts.apply(locale, key, colors(file))
 
@@ -158,7 +158,7 @@ class UpstreamTextsTest {
         // mcMMO would write the admin's label into the line; ours isn't put in its place either way
         val wucht = listOf("§3Wucht: §a4.5", maces[0])
         assertEquals(wucht, texts.stats(Locale.GERMAN, "Maces", wucht, loader(stockStats + ("Maces.SubSkill.Crush.Stat" to "Wucht"))))
-        assertEquals(maces, texts.stats(Locale.FRENCH, "Maces", maces, loader(stockStats)))
+        assertEquals(maces, texts.stats(Locale.of("nl"), "Maces", maces, loader(stockStats)))
         assertEquals(maces, texts.stats(Locale.GERMAN, "Swords", maces, loader(stockStats)))
         // Only at the start of a line, and only a whole label
         val elsewhere = listOf("§3Bonus: §aCrush Damage", "§3Crush Damage Bonus: §a1")
@@ -166,30 +166,41 @@ class UpstreamTextsTest {
     }
 
     @Test
-    fun `a German name or stat label mcMMO has is kept, and the bundled table has none of them`() {
+    fun `a name or stat label mcMMO has in the language is kept, and the bundled tables have none of them`() {
         assertEquals("Bergung", shown(Locale.GERMAN, "Overhaul.Name.Salvage", "Bergung"))
-        val labels = UpstreamTexts.bundled("de").filterKeys { isName(it) || kind(it) == "stat" }
-        assertTrue(labels.keys.any(::isName) && labels.keys.any { kind(it) == "stat" })
-        // Each one the table brings is one mcMMO 2.3.002 has no German for: its stock is the English it falls back to.
-        // The one exception replaces a broken German line of mcMMO's (its {2} shows as it is, the values sit wrong).
-        val broken = setOf("Swords.SubSkill.Rupture.Stat.Extra")
-        assertEquals(broken.toList(), labels.keys.filter { de.containsKey(it) }, "names mcMMO has in German")
-        assertEquals(broken.toList(), labels.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList())
+        assertTrue(UpstreamTexts.bundled("de").keys.let { keys -> keys.any(::isName) && keys.any { kind(it) == "stat" } })
+        // The one exception: de replaces a broken German line of mcMMO's (its {2} shows as it is, the values sit wrong)
+        val broken = mapOf("de" to listOf("Swords.SubSkill.Rupture.Stat.Extra"))
+        for (language in UpstreamTexts.LANGUAGES - "en_US") {
+            val labels = UpstreamTexts.bundled(language).filterKeys { isName(it) || kind(it) == "stat" }
+            // Each one a table brings is one mcMMO 2.3.002 has no text of the language for (none, or its English as it
+            // stands): its stock is the English it shows
+            val translated = labels.keys.filter { key -> own.getValue(language).getProperty(key).let { it != null && it != en.getProperty(key) } }
+            val expected = broken[language].orEmpty()
+            assertEquals(expected, translated, "names mcMMO has in $language")
+            assertEquals(expected, labels.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList(), language)
+        }
         // And the English table brings none in place of one mcMMO has
         assertEquals(emptyList(), UpstreamTexts.bundled("en_US").filterKeys { isName(it) || kind(it) == "stat" }.keys.filter { en.containsKey(it) })
     }
 
+    /** Languages without a table: the others weren't done; pt, ja, hu and zh are not mcMMO's bundles. */
+    private val untouched = listOf(Locale.of("nl"), Locale.of("cy"), Locale.CHINESE, Locale.of("pt"), Locale.of("pt", "PT"), Locale.JAPANESE, Locale.of("hu"))
+
     @Test
-    fun `other languages are untouched, even where mcMMO falls back to the English stock`() {
-        for (locale in listOf(Locale.FRENCH, Locale.of("pt", "BR"), Locale.JAPAN, Locale.of("cy"))) {
+    fun `languages without a table are untouched, even where mcMMO falls back to the English stock`() {
+        for (locale in untouched) {
             assertEquals(listOf("§3Old:\n§eStock text.", "§3More:\n§eStock more."), guide(texts, locale, "Mining", loader(stockMining)), "$locale")
             assertEquals("Attacking Monsters", shown(locale, "Commands.XPGain.Maces", "Attacking Monsters"), "$locale")
             assertEquals(maces, texts.stats(locale, "Maces", maces, loader(stockStats)), "$locale")
         }
         val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
         val english = UpstreamTexts.bundled("en_US")
-        for (skill in english.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }.toSet()) {
-            assertEquals(emptyMap(), bundled.guide(Locale.FRENCH, skill) { key -> english[key]?.stock?.let(colors) ?: "!$key!" }, skill)
+        for (locale in untouched) {
+            assertNull(UpstreamTexts.language(locale), "$locale")
+            for (skill in english.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }.toSet()) {
+                assertEquals(emptyMap(), bundled.guide(locale, skill) { key -> english[key]?.stock?.let(colors) ?: "!$key!" }, "$locale $skill")
+            }
         }
     }
 
@@ -207,12 +218,25 @@ class UpstreamTextsTest {
         assertEquals("en_US", UpstreamTexts.language(Locale.UK))
         assertEquals("de", UpstreamTexts.language(Locale.GERMAN))
         assertEquals("de", UpstreamTexts.language(Locale.GERMANY))
+        assertEquals("zh_CN", UpstreamTexts.language(Locale.SIMPLIFIED_CHINESE))
+        assertEquals("zh_TW", UpstreamTexts.language(Locale.TRADITIONAL_CHINESE))
+        // As mcMMO makes General.Locale a Locale (language and country), and ResourceBundle finds its bundle
+        for ((setting, language) in mapOf(
+            "pt_BR" to "pt_BR", "zh_CN" to "zh_CN", "zh_TW" to "zh_TW", "ja_JP" to "ja_JP", "hu_HU" to "hu_HU", "lt_LT" to "lt_LT", "ru" to "ru",
+            "fr_CA" to "fr", "es_ES" to "es", "ko_KR" to "ko",
+        )) assertEquals(language, UpstreamTexts.language(Texts.parse(setting)), setting)
         assertNull(UpstreamTexts.language(Locale.of("nl")))
+        // One table per file in resources/upstream
+        val files = java.io.File(javaClass.getResource("/upstream")!!.toURI()).list()!!.map { it.removePrefix("locale_").removeSuffix(".properties") }
+        assertEquals(files.sorted(), UpstreamTexts.LANGUAGES.sorted())
     }
 
+    /** A table's language as mcMMO's General.Locale setting gives it. */
+    private fun setting(language: String): Locale = Texts.parse(language).also { assertEquals(language, UpstreamTexts.language(it)) }
+
     /**
-     * Every stock text in the tables is what mcMMO 2.3.002 ships: its own, for German its English where it has no
-     * German, or none at all. When the plugin moves to a release that shipped a pull request, this fails for its
+     * Every stock text in the tables is what mcMMO 2.3.002 ships: its own, its English where it has none in the
+     * language, or none at all. When the plugin moves to a release that shipped a pull request, this fails for its
      * keys: the tables are then due for removal.
      */
     @Test
@@ -220,14 +244,13 @@ class UpstreamTextsTest {
         val counts = sortedMapOf<String, Int>()
         val unread = sortedSetOf<String>()
         val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
-        for ((language, locale) in listOf("en_US" to Locale.US, "de" to Locale.GERMAN)) {
-            val own = if (language == "de") de else en
+        for (language in UpstreamTexts.LANGUAGES) {
+            val locale = setting(language)
             val table = UpstreamTexts.bundled(language)
             assertTrue(table.isNotEmpty(), language)
-            // What LocaleLoader.getString gives on a server without overrides
-            val loader = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!" }
+            val loader = { key: String -> shipped(language, key)?.let(colors) ?: "!$key!" }
             for ((key, text) in table) {
-                val shipped = own.getProperty(key) ?: en.getProperty(key)
+                val shipped = shipped(language, key)
                 assertEquals(shipped, text.stock, "$language $key")
                 val ours = colors(text.ours)
                 when (kind(key)) {
@@ -236,10 +259,13 @@ class UpstreamTextsTest {
                     "stat" -> {
                         val values = listOf("7", "8", "9")
                         fun fill(text: String) = Regex("\\{(\\d+)}").replace(text) { values[it.groupValues[1].toInt()] }
+                        // A label goes into the language's own template: ru's is `&6{0}: &3{1}`, zh_TW's `&3{0} ： &a{1}`
+                        val template = colors(shipped(language, "Ability.Generic.Template")!!)
+                        fun label(text: String) = template.replace("{0}", text).replace("{1}", "7")
                         val (line, expected) = when {
                             ".Combat." in key -> colors(shipped!!) to ours
                             '{' in shipped!! -> "§3" + fill(colors(shipped)) to "§3" + fill(ours)
-                            else -> "§3${colors(shipped)}: §a7" to "§3$ours: §a7"
+                            else -> label(colors(shipped)) to label(ours)
                         }
                         assertEquals(listOf(expected), bundled.stats(locale, key.substringBefore('.'), listOf(line), loader), "$language $key")
                     }
@@ -249,7 +275,25 @@ class UpstreamTextsTest {
             }
         }
         println("Applied on mcMMO 2.3.002, by language and kind: $counts; keys of sub-skills 2.3.002 doesn't have: $unread")
-        assertEquals(setOf("de description", "de guide", "de name", "de stat", "en_US guide"), counts.keys)
+        // Each language's texts by kind, so a kind that stops applying somewhere fails here ("description" holds the XP sources)
+        val expected = mapOf(
+            "de" to "description=31 guide=90 name=18 stat=22",
+            "en_US" to "guide=79",
+            "es" to "description=4 guide=79 name=4 stat=4",
+            "fr" to "description=21 guide=79 name=19 stat=26",
+            "hu_HU" to "description=18 guide=79 name=18 stat=21",
+            "it" to "description=6 guide=79 name=6 stat=5",
+            "ja_JP" to "description=4 guide=79 name=4 stat=4",
+            "ko" to "description=18 guide=79 name=20 stat=18",
+            "lt_LT" to "description=19 guide=79 name=18 stat=21",
+            "pl" to "description=20 guide=80 name=20 stat=20",
+            "pt_BR" to "description=4 guide=79 name=4 stat=4",
+            "ru" to "description=18 guide=79 name=18 stat=18",
+            "zh_CN" to "guide=79",
+            "zh_TW" to "description=12 guide=79 name=9 stat=10",
+        ).flatMap { (language, kinds) -> kinds.split(' ').map { "$language ${it.substringBefore('=')}" to it.substringAfter('=').toInt() } }.toMap()
+        assertEquals(UpstreamTexts.LANGUAGES.toSet(), expected.keys.map { it.substringBefore(' ') }.toSet())
+        assertEquals(expected.toSortedMap(), counts)
     }
 
     @Test
@@ -259,11 +303,34 @@ class UpstreamTextsTest {
         }
     }
 
+    /**
+     * Each file parses into pairs, every stock line with its text of ours, and each text of ours has the placeholders of
+     * its English: our English text where we have one, else mcMMO's.
+     */
+    @Test
+    fun `every text of ours has its stock line's partner and the English placeholders`() {
+        val english = UpstreamTexts.bundled("en_US")
+        val placeholders = { text: String -> Regex("\\{\\d+}").findAll(text).map { it.value }.sorted().toList() }
+        for (language in UpstreamTexts.LANGUAGES) {
+            val file = Properties()
+            javaClass.getResourceAsStream("/upstream/locale_$language.properties")!!.reader(Charsets.UTF_8).use(file::load)
+            val names = file.stringPropertyNames()
+            assertEquals(emptyList(), names.filterNot { it.startsWith("ours.") || it.startsWith("stock.") }, language)
+            assertEquals(emptyList(), names.filter { it.startsWith("stock.") && "ours." + it.removePrefix("stock.") !in names }, language)
+            for ((key, text) in UpstreamTexts.bundled(language)) {
+                val source = english[key]?.ours ?: en.getProperty(key)
+                assertNotNull(source, "$language $key has no English")
+                assertEquals(placeholders(source), placeholders(text.ours), "$language $key")
+            }
+        }
+    }
+
     /** As LocaleTest checks mcMMO's own: each section reads as paragraphs, no colour codes left, nothing empty. */
     @Test
     fun `every guide section of ours reads as paragraphs without colour codes`() {
         for (language in UpstreamTexts.LANGUAGES) {
             val guides = UpstreamTexts.bundled(language).filterKeys { it.startsWith("Guides.") }
+            // Every table carries the guide sections our English pull request corrects or adds, in its language
             assertTrue(guides.size > 50, "$language: ${guides.size}")
             for ((key, text) in guides) {
                 val blocks = Guide.blocks(colors(text.ours))
@@ -278,11 +345,11 @@ class UpstreamTextsTest {
     @Test
     fun `with ours every skill's guide runs on without a gap`() {
         val bundled = UpstreamTexts(UpstreamTexts::bundled, colors)
-        for ((language, locale) in listOf("en_US" to Locale.US, "de" to Locale.GERMAN)) {
-            val own = if (language == "de") de else en
+        for (language in UpstreamTexts.LANGUAGES) {
+            val locale = setting(language)
             val skills = UpstreamTexts.bundled(language).keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }.toSet()
             for (skill in skills) {
-                val loader = { key: String -> (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!" }
+                val loader = { key: String -> shipped(language, key)?.let(colors) ?: "!$key!" }
                 val ours = bundled.guide(locale, skill, loader)
                 assertTrue(ours.isNotEmpty(), "$language $skill")
                 val sections = (0 until 10).map { "Guides.$skill.Section.$it" }.map { ours[it] ?: loader(it) }
@@ -290,25 +357,6 @@ class UpstreamTextsTest {
                 assertTrue(shown.isNotEmpty(), "$language $skill")
                 assertTrue(sections.drop(shown.size).all { it.startsWith("!") }, "$language $skill has a gap after section ${shown.size - 1}")
             }
-        }
-    }
-
-    /**
-     * LocaleTest's check of mcMMO's own names, as the skill's tile shows the name (Screens.tileName). At a four-digit
-     * level Dreizackkampf scrolls, as some of mcMMO's names do.
-     */
-    @Test
-    fun `every German skill name of ours fits its tile with a three-digit level, as mcMMO's own`() {
-        val names = UpstreamTexts.bundled("de").filterKeys { it.startsWith("Overhaul.Name.") }
-        assertTrue(names.isNotEmpty())
-        Texts.current = Texts.load(Locale.GERMANY)
-        try {
-            for ((key, text) in names) {
-                val label = Screens.tileName(Legacy.strip(colors(text.ours))) + " 999"
-                assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
-            }
-        } finally {
-            Texts.current = Texts.load(Locale.US)
         }
     }
 
@@ -347,15 +395,15 @@ class UpstreamTextsTest {
         val later = "Swords.SubSkill.Rupture.Stat.Later"
         val tables = { language: String -> UpstreamTexts.bundled(language) + (later to UpstreamTexts.Text("&3Later", "&3Später")) }
         val texts = UpstreamTexts(tables, colors)
-        for ((language, locale) in listOf("en_US" to Locale.US, "de" to Locale.GERMAN)) {
-            val own = if (language == "de") de else en
+        for (language in UpstreamTexts.LANGUAGES) {
+            val locale = setting(language)
             val table = tables(language)
-            for (key in table.keys) assertEquals(own.containsKey(key) || en.containsKey(key), keys.has(locale, key), "$language $key")
+            for (key in table.keys) assertEquals(shipped(language, key) != null, keys.has(locale, key), "$language $key")
             /** The keys LocaleLoader would warn about, reading the tables as McmmoLocale does, with or without LocaleKeys. */
             fun warned(guarded: Boolean): Set<String> {
                 val warned = sortedSetOf<String>()
                 val ask = { key: String ->
-                    (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!".also { if ("Guides" !in key) warned += key }
+                    shipped(language, key)?.let(colors) ?: "!$key!".also { if ("Guides" !in key) warned += key }
                 }
                 val reader = mcmmoLocale(texts, locale, ask, keys.takeIf { guarded })
                 for (skill in table.keys.map { it.substringBefore('.') }.toSet() + table.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }) {
@@ -370,13 +418,19 @@ class UpstreamTextsTest {
     }
 
     private companion object {
-        private fun locale(name: String): Properties = Properties().apply {
+        private fun mcmmo(name: String): Properties = Properties().apply {
             checkNotNull(UpstreamTextsTest::class.java.getResourceAsStream("/com/gmail/nossr50/locale/locale_$name.properties")) { name }
                 .reader(Charsets.UTF_8).use { load(it) }
         }
 
-        val de = locale("de")
-        val en = locale("en_US")
+        val de = mcmmo("de")
+        val en = mcmmo("en_US")
+
+        /** mcMMO 2.3.002's own bundle for each table's language. */
+        val own: Map<String, Properties> = UpstreamTexts.LANGUAGES.associateWith(::mcmmo)
+
+        /** LocaleLoader.getString on a 2.3.002 server without overrides, set to [language]: its own text, else its English. */
+        fun shipped(language: String, key: String): String? = own.getValue(language).getProperty(key) ?: en.getProperty(key)
 
         /** A logger that fails the test on any record: McmmoLocale only logs when it goes without a text. */
         val strict: Logger = Logger.getAnonymousLogger().apply {
