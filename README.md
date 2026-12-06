@@ -16,7 +16,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - **A single command.** Remember just one command: `/skills`.
 - **mcMMO's commands.** Optionally re-routes mcMMO's commands for veterans who are used to them (e.g. `/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …).
 - **mcMMO's content.** Skill and ability names, guides and stats come from mcMMO's locale, including custom overrides.
-- **21 languages.** Available in every language mcMMO supports, and automatically uses your server's mcMMO language. Single texts can be changed in `plugins/mcMMO-GUI/locale_override.properties` ([English reference](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)).
+- **14 languages.** Fully translated in 14, available in every language mcMMO supports, and automatically uses your server's mcMMO language. Single texts can be changed in `plugins/mcMMO-GUI/locale_override.properties` ([English reference](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)).
 - **Bedrock Edition support.** Players get the same screens as native forms (via Geyser).
 - **Free.** The plugin is completely free and open-source under GPLv3.
 
