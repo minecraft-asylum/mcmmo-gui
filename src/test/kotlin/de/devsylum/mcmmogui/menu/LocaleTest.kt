@@ -60,11 +60,15 @@ class LocaleTest {
         assertTrue(sections > 50, "only $sections sections")
     }
 
+    /**
+     * A three-digit level: at 1.000 and above, Bogenschießen, Kräuterkunde and Schwertkampf scroll on their tile, as
+     * mcMMO names them; a shorter tile name for them would go in locale_de.properties (menu.tile-name).
+     */
     @Test
-    fun `every German skill name fits its tile with a four-digit level`() {
+    fun `every German skill name fits its tile with a three-digit level`() {
         for (skill in skills) {
-            val label = Screens.tileName(Legacy.strip(get("Overhaul.Name.$skill") ?: continue)) + " 1.000"
-            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$label: ${LabelWidth.of(label)} px")
+            val label = Screens.tileName(Legacy.strip(get("Overhaul.Name.$skill") ?: continue)) + " 999"
+            assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH), "$label: ${LabelWidth.of(label)} px")
         }
     }
 

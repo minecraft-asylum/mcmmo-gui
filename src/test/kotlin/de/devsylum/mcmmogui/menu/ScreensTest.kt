@@ -141,7 +141,7 @@ class ScreensTest {
         val screen = Screens.overview(overview, words, bedrock = false, clicks)
         for (button in screen.buttons) {
             val width = LabelWidth.of(plain(button.label).trimStart()) + (if (hasObject(button.label)) LabelWidth.ICON else 0)
-            assertTrue(LabelWidth.fits(width, 110), "${plain(button.label)}: $width px")
+            assertTrue(LabelWidth.fits(width, Screens.OVERVIEW_BUTTON_WIDTH), "${plain(button.label)}: $width px")
         }
         // A short name keeps its icon, a long one loses it rather than scroll
         assertTrue(hasObject(screen.buttons[names.indexOf("Bergbau")].label))

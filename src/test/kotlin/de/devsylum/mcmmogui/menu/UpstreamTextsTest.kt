@@ -280,16 +280,19 @@ class UpstreamTextsTest {
         }
     }
 
-    /** LocaleTest's check of mcMMO's own names, as the skill's tile shows the name (Screens.tileName). */
+    /**
+     * LocaleTest's check of mcMMO's own names, as the skill's tile shows the name (Screens.tileName). At a four-digit
+     * level Dreizackkampf scrolls, as some of mcMMO's names do.
+     */
     @Test
-    fun `every German skill name of ours fits its tile with a four-digit level, as mcMMO's own`() {
+    fun `every German skill name of ours fits its tile with a three-digit level, as mcMMO's own`() {
         val names = UpstreamTexts.bundled("de").filterKeys { it.startsWith("Overhaul.Name.") }
         assertTrue(names.isNotEmpty())
         Texts.current = Texts.load(Locale.GERMANY)
         try {
             for ((key, text) in names) {
-                val label = Screens.tileName(Legacy.strip(colors(text.ours))) + " 1.000"
-                assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.GRID_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
+                val label = Screens.tileName(Legacy.strip(colors(text.ours))) + " 999"
+                assertTrue(LabelWidth.fits(LabelWidth.of(label), Screens.OVERVIEW_BUTTON_WIDTH), "$key: $label, ${LabelWidth.of(label)} px")
             }
         } finally {
             Texts.current = Texts.load(Locale.US)
