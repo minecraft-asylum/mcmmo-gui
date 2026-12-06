@@ -170,9 +170,11 @@ class UpstreamTextsTest {
         assertEquals("Bergung", shown(Locale.GERMAN, "Overhaul.Name.Salvage", "Bergung"))
         val labels = UpstreamTexts.bundled("de").filterKeys { isName(it) || kind(it) == "stat" }
         assertTrue(labels.keys.any(::isName) && labels.keys.any { kind(it) == "stat" })
-        // Each one the table brings is one mcMMO 2.3.002 has no German for: its stock is the English it falls back to
-        assertEquals(emptyList(), labels.keys.filter { de.containsKey(it) }, "names mcMMO has in German")
-        assertEquals(emptyList(), labels.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList())
+        // Each one the table brings is one mcMMO 2.3.002 has no German for: its stock is the English it falls back to.
+        // The one exception replaces a broken German line of mcMMO's (its {2} shows as it is, the values sit wrong).
+        val broken = setOf("Swords.SubSkill.Rupture.Stat.Extra")
+        assertEquals(broken.toList(), labels.keys.filter { de.containsKey(it) }, "names mcMMO has in German")
+        assertEquals(broken.toList(), labels.filter { (key, text) -> text.stock != en.getProperty(key) }.keys.toList())
         // And the English table brings none in place of one mcMMO has
         assertEquals(emptyList(), UpstreamTexts.bundled("en_US").filterKeys { isName(it) || kind(it) == "stat" }.keys.filter { en.containsKey(it) })
     }
@@ -234,8 +236,11 @@ class UpstreamTextsTest {
                     "stat" -> {
                         val values = listOf("7", "8", "9")
                         fun fill(text: String) = Regex("\\{(\\d+)}").replace(text) { values[it.groupValues[1].toInt()] }
-                        val (line, expected) = if ('{' in shipped!!) "§3" + fill(colors(shipped)) to "§3" + fill(ours)
-                        else "§3${colors(shipped)}: §a7" to "§3$ours: §a7"
+                        val (line, expected) = when {
+                            ".Combat." in key -> colors(shipped!!) to ours
+                            '{' in shipped!! -> "§3" + fill(colors(shipped)) to "§3" + fill(ours)
+                            else -> "§3${colors(shipped)}: §a7" to "§3$ours: §a7"
+                        }
                         assertEquals(listOf(expected), bundled.stats(locale, key.substringBefore('.'), listOf(line), loader), "$language $key")
                     }
                     else -> assertEquals(ours, bundled.apply(locale, key, loader(key)), "$language $key")
@@ -319,11 +324,14 @@ class UpstreamTextsTest {
             "Fischermahlzeit" to "Fischers-Diät", "Kunst des Schmelzens" to "Kunst des Bergbaus",
         )) {
             val word = Regex("(?<!\\p{L})" + Regex.escape(renamed) + "(?!\\p{L})")
-            assertEquals(emptyList(), table.filterValues { word.containsMatchIn(Legacy.strip(colors(it.ours)).replace(Regex("\\s+"), " ")) }.keys.toList(), renamed)
+            // Rupture's stat lines speak of the bleeding itself: Blutung, by choice
+            val bleeding = if (renamed == "Blutung") table.filterKeys { it.startsWith("Swords.") && ".Rupture." in it && (".Stat" in it || ".Note" in it) } else emptyMap()
+            assertEquals(emptyList(), table.filterKeys { it !in bleeding }.filterValues { word.containsMatchIn(Legacy.strip(colors(it.ours)).replace(Regex("\\s+"), " ")) }.keys.toList(), renamed)
             assertTrue(table.values.any { kept in it.ours }, kept)
         }
-        // The stat lines of Rupture come in with mcMMO's name
-        assertEquals("&3Entzweiung, Schaden je Tick: &e{0}&a gegen Spieler, &e{1}&a gegen Monster.", table.getValue("Swords.SubSkill.Rupture.Stat.TickDamage").ours)
+        // Rupture's stat lines say Blutung, the effect; its name elsewhere stays mcMMO's Entzweiung
+        assertEquals("&3Blutung, Schaden je Tick: &e{0}&a gegen Spieler, &e{1}&a gegen Monster.", table.getValue("Swords.SubSkill.Rupture.Stat.TickDamage").ours)
+        assertTrue(table.getValue("Guides.Swords.Section.3").ours.contains("Entzweiung"))
     }
 
     /**
@@ -398,6 +406,7 @@ class UpstreamTextsTest {
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Description")) || key.matches(Regex("Commands\\.XPGain\\.[A-Z][a-z]+")) -> "description"
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Name")) || key.matches(Regex("Overhaul\\.Name\\.[A-Z][a-z]+")) -> "name"
             key.matches(Regex("[A-Z][a-z]+\\.SubSkill\\.[A-Za-z]+\\.Stat(\\.[A-Za-z0-9]+)?")) -> "stat"
+            key.matches(Regex("[A-Z][a-z]+\\.Combat\\.[A-Za-z]+\\.Note(\\.[A-Za-z]+)*")) -> "stat"
             else -> null
         }
     }

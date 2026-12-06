@@ -128,7 +128,7 @@ internal class UpstreamTexts(private val read: (String) -> Map<String, Text>, pr
         }
 
         private val GUIDE = Regex("Guides\\.[A-Za-z]+\\.Section\\.\\d+")
-        private val STAT = Regex("[A-Za-z]+\\.SubSkill\\.[A-Za-z]+\\.Stat(\\.[A-Za-z0-9]+)?")
+        private val STAT = Regex("[A-Za-z]+\\.(SubSkill\\.[A-Za-z]+\\.Stat(\\.[A-Za-z0-9]+)?|Combat\\.[A-Za-z]+\\.Note(\\.[A-Za-z]+)*)")
         private val PLACEHOLDER = Regex("\\{(\\d+)}")
 
         /**
