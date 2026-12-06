@@ -55,7 +55,7 @@ internal class McmmoLocale(
     fun text(key: String, vararg args: Any): String =
         if (args.isEmpty()) named(key, getString(key, args)) else getString(key, args)
 
-    /** [mcmmos], mcMMO's text for [key] as its own API gives it (a skill's or ability's name), or ours in its place. */
+    /** [mcmmos], mcMMO's text for [key] as its own API gives it (a name or a description), or ours in its place. */
     fun named(key: String, mcmmos: String): String {
         val texts = upstream ?: return mcmmos
         return optional("locale for the pull requests' texts", mcmmos) { texts.apply(currentLocale(), key, mcmmos) }

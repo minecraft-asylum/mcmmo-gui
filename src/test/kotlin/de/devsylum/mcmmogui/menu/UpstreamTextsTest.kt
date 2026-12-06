@@ -7,6 +7,9 @@ import de.devsylum.mcmmogui.text.Legacy
 import de.devsylum.mcmmogui.text.Texts
 import java.util.Locale
 import java.util.Properties
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -51,11 +54,16 @@ class UpstreamTextsTest {
     /** LocaleLoader.getString as a server with [file]'s texts (as the file writes them) gives them: `!key!` for one it lacks. */
     private fun loader(file: Map<String, String?>): (String) -> String = { key -> file[key]?.let(colors) ?: "!$key!" }
 
+    /**
+     * McmmoLocale over [texts], with [read] as LocaleLoader.getString in [locale] and [keys] as its LocaleKeys (none: every
+     * key is asked). A warning fails the test, so a table that throws isn't hidden behind McmmoLocale's fallback.
+     */
+    private fun mcmmoLocale(texts: UpstreamTexts, locale: Locale, read: (String) -> String, keys: LocaleKeys? = null) =
+        McmmoLocale(texts, { keys }, { key, _ -> read(key) }, { locale }, strict)
+
     /** The guide's sections as McmmoLocale.guideSections reads them, with ours where they apply. */
-    private fun guide(texts: UpstreamTexts, locale: Locale, skill: String, read: (String) -> String): List<String> {
-        val ours = texts.guide(locale, skill, read)
-        return (0 until 10).map { "Guides.$skill.Section.$it" }.map { ours[it] ?: read(it) }.takeWhile { !it.startsWith("!") }
-    }
+    private fun guide(texts: UpstreamTexts, locale: Locale, skill: String, read: (String) -> String): List<String> =
+        mcmmoLocale(texts, locale, read).guideSections(skill)
 
     private val stockMining = mapOf("Guides.Mining.Section.0" to "&3Old:\n&eStock text.", "Guides.Mining.Section.1" to "&3More:\n&eStock more.")
     private val stockMaces = mapOf("Guides.Maces.Section.0" to "&3About Maces:\n&eStock.")
@@ -341,13 +349,10 @@ class UpstreamTextsTest {
                 val ask = { key: String ->
                     (own.getProperty(key) ?: en.getProperty(key))?.let(colors) ?: "!$key!".also { if ("Guides" !in key) warned += key }
                 }
-                val read = { key: String -> if (guarded) keys.read(locale, key, ask) else ask(key) }
+                val reader = mcmmoLocale(texts, locale, ask, keys.takeIf { guarded })
                 for (skill in table.keys.map { it.substringBefore('.') }.toSet() + table.keys.filter { it.startsWith("Guides.") }.map { it.split('.')[1] }) {
-                    // As McmmoLocale.guideSections: ours, else LocaleLoader's, up to the first missing
-                    val ours = texts.guide(locale, skill, read)
-                    for (key in (0 until 10).map { "Guides.$skill.Section.$it" }) if ((ours[key] ?: read(key)).startsWith("!")) break
-                    // As McmmoLocale.stats
-                    texts.stats(locale, skill, listOf("§3Line: §a1"), read)
+                    reader.guideSections(skill)
+                    reader.stats(skill, listOf("§3Line: §a1"))
                 }
                 return warned
             }
@@ -364,6 +369,16 @@ class UpstreamTextsTest {
 
         val de = locale("de")
         val en = locale("en_US")
+
+        /** A logger that fails the test on any record: McmmoLocale only logs when it goes without a text. */
+        val strict: Logger = Logger.getAnonymousLogger().apply {
+            useParentHandlers = false
+            addHandler(object : Handler() {
+                override fun publish(record: LogRecord): Unit = throw AssertionError(record.message)
+                override fun flush() {}
+                override fun close() {}
+            })
+        }
 
         /** mcMMO 2.3.002's sub-skills' locale keys (SubSkillType.getLocaleKeyRoot): ARCHERY_ARROW_RETRIEVAL → Archery.SubSkill.ArrowRetrieval. */
         private val subSkills: Set<String> = Class.forName("com.gmail.nossr50.datatypes.skills.SubSkillType", false, UpstreamTextsTest::class.java.classLoader)
