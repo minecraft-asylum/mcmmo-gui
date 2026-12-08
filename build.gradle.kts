@@ -96,7 +96,7 @@ dependencies {
     linkAdventure52("net.kyori:adventure-api:5.2.0")
     linkAdventure52("net.kyori:adventure-text-serializer-legacy:5.2.0")
     linkPaperMin(libs.paper.api)
-    linkPaperMax("io.papermc.paper:paper-api:26.3.build.264-stable")
+    linkPaperMax("io.papermc.paper:paper-api:26.4.build.50-alpha")
     linkSpigotMax("org.spigotmc:spigot-api:26.3-R0.1-SNAPSHOT")
     linkMcmmoGate("com.gmail.nossr50.mcMMO:mcMMO:$gateMcmmo") { isTransitive = false }
     linkMcmmoGate(libs.spigot.api)
