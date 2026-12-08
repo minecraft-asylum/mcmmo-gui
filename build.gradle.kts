@@ -97,7 +97,9 @@ dependencies {
     linkAdventure52("net.kyori:adventure-text-serializer-legacy:5.2.0")
     linkPaperMin(libs.paper.api)
     linkPaperMax("io.papermc.paper:paper-api:26.4.build.50-alpha")
-    linkSpigotMax("org.spigotmc:spigot-api:26.3-R0.1-SNAPSHOT")
+    // The first 26.4 snapshot by its timestamp: Spigot's repository has the jar, but not yet the index that
+    // 26.4-R0.1-SNAPSHOT resolves through. Switch back to -SNAPSHOT once it does.
+    linkSpigotMax("org.spigotmc:spigot-api:26.4-R0.1-20261208.162557-1")
     linkMcmmoGate("com.gmail.nossr50.mcMMO:mcMMO:$gateMcmmo") { isTransitive = false }
     linkMcmmoGate(libs.spigot.api)
     for ((version, link) in linkMcmmo) {
