@@ -2,6 +2,7 @@ package de.devsylum.mcmmogui.platform
 
 import de.devsylum.mcmmogui.menu.Button
 import de.devsylum.mcmmogui.menu.Screen
+import de.devsylum.mcmmogui.menu.Skin
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -21,6 +22,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerCustomClickEvent
 import org.bukkit.plugin.Plugin
+import org.bukkit.profile.PlayerTextures
+import java.util.Base64
 import java.util.UUID
 
 /** Spigot has no Adventure: plugin.yml loads it as a library, and every component goes through JSON ([Bungee]). */
@@ -39,6 +42,18 @@ class SpigotPlatform : Platform {
 
     /** Only online players: Spigot's lookup by name may ask Mojang, on the main thread. */
     override fun cachedUuid(name: String): UUID? = Bukkit.getPlayerExact(name)?.uniqueId
+
+    /**
+     * Spigot's profile gives the skin's address, not the property: written as the property says it, unsigned, which
+     * the client draws all the same.
+     */
+    override fun skin(player: Player): Skin? {
+        val textures = player.playerProfile.textures
+        val url = textures.skin ?: return null
+        val model = if (textures.skinModel == PlayerTextures.SkinModel.SLIM) ""","metadata":{"model":"slim"}""" else ""
+        val json = """{"textures":{"SKIN":{"url":"$url"$model}}}"""
+        return Skin(Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8)), null)
+    }
 
     override fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {

@@ -2,6 +2,7 @@ package de.devsylum.mcmmogui.platform
 
 import de.devsylum.mcmmogui.menu.Button
 import de.devsylum.mcmmogui.menu.Screen
+import de.devsylum.mcmmogui.menu.Skin
 import io.papermc.paper.connection.PlayerGameConnection
 import io.papermc.paper.dialog.Dialog
 import io.papermc.paper.event.player.PlayerCustomClickEvent
@@ -37,6 +38,10 @@ class PaperPlatform : Platform {
 
 
     override fun cachedUuid(name: String): UUID? = Bukkit.getOfflinePlayerIfCached(name)?.uniqueId
+
+    /** The textures property as the client sent it at login, with Mojang's signature. */
+    override fun skin(player: Player): Skin? =
+        player.playerProfile.properties.firstOrNull { it.name == "textures" }?.let { Skin(it.value, it.signature) }
 
     override fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {

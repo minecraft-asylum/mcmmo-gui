@@ -86,7 +86,7 @@ class ScreensTest {
         assertEquals("Skills", plain(screen.title))
         assertEquals("Gesamtlevel 12.345 · Platz 7", plain(screen.body.single().text))
         assertEquals(Nav.Close, screen.exit!!.nav)
-        assertEquals("{gui.done}", plain(screen.exit.label))
+        assertEquals("Fertig", plain(screen.exit.label))
     }
 
     @Test
@@ -475,7 +475,7 @@ class ScreensTest {
     fun `leaderboard - tabs as text on Java, as buttons on Bedrock`() {
         val board = Boards.of("MINING", "mcMMO Bergbau Bestenliste", emptyList(), "Ich", 0, null)
         val java = Screens.board(board, tabs, Nav.Overview, bedrock = false, clicks)
-        assertEquals(listOf("« {gui.back}"), java.buttons.map { plain(it.label) })
+        assertEquals(listOf("« Zurück"), java.buttons.map { plain(it.label) })
         assertEquals("Gesamtlevel · Bergbau · Angeln", plain(java.body.first().text))
         assertEquals(Screens.NOBODY, plain(java.body.last().text))
         assertEquals(
@@ -485,8 +485,8 @@ class ScreensTest {
         val bedrock = Screens.board(board, tabs, Nav.Overview, bedrock = true, clicks)
         assertEquals(listOf(Nav.Top(null, Nav.Overview), Nav.Top("FISHING", Nav.Overview), Nav.Overview), bedrock.buttons.map { it.nav })
         assertNull(bedrock.exit)
-        // Minecraft's words on Bedrock too: Geyser renders them from Java's language files
-        assertEquals("« {gui.back}", plain(bedrock.buttons.last().label))
+        // The server's words on Bedrock too
+        assertEquals("« Zurück", plain(bedrock.buttons.last().label))
     }
 
     private class Recording : Clicks {
@@ -516,10 +516,10 @@ class ScreensTest {
         fun pages(page: Int, hasNext: Boolean, rows: List<Pair<String, Int>> = page3) =
             Screens.pages(Boards.of(null, "t", rows, "Ich", 0, null, page = page, hasNext = hasNext)).map { plain(it.first) to it.second }
         assertEquals(emptyList(), pages(1, hasNext = false))
-        assertEquals(listOf("{book.page_button.next} »" to 2), pages(1, hasNext = true))
-        assertEquals(listOf("« {book.page_button.previous}" to 1, "{book.page_button.next} »" to 3), pages(2, hasNext = true))
-        assertEquals(listOf("Seite 1" to 1, "« {book.page_button.previous}" to 2, "{book.page_button.next} »" to 4), pages(3, hasNext = true))
-        assertEquals(listOf("Seite 1" to 1, "« {book.page_button.previous}" to 6), pages(7, hasNext = false))
+        assertEquals(listOf("Nächste Seite »" to 2), pages(1, hasNext = true))
+        assertEquals(listOf("« Vorherige Seite" to 1, "Nächste Seite »" to 3), pages(2, hasNext = true))
+        assertEquals(listOf("Seite 1" to 1, "« Vorherige Seite" to 2, "Nächste Seite »" to 4), pages(3, hasNext = true))
+        assertEquals(listOf("Seite 1" to 1, "« Vorherige Seite" to 6), pages(7, hasNext = false))
         // Past the end: nobody there, only the way back to the top
         assertEquals(listOf("Seite 1" to 1), pages(50, hasNext = false, rows = emptyList()))
         val empty = Boards.of(null, "t", emptyList(), "Ich", 0, null, page = 50)
@@ -533,14 +533,14 @@ class ScreensTest {
         val java = Screens.board(board, tabs, Nav.Overview, bedrock = false, clicks)
         assertEquals("mcMMO Bergbau Bestenliste · Seite 3", plain(java.title))
         val pager = java.body.last().text
-        assertEquals("Seite 1 · « {book.page_button.previous} · {book.page_button.next} »", plain(pager))
+        assertEquals("Seite 1 · « Vorherige Seite · Nächste Seite »", plain(pager))
         assertEquals(
             listOf(1, 2, 4).map { Nav.Top("MINING", Nav.Overview, it, "Spieler25") },
             clickable(pager).map { clicks.of(it) },
         )
         assertTrue(clickable(pager).none { it.hoverEvent() != null })
         val bedrock = Screens.board(board, tabs, Nav.Overview, bedrock = true, Recording())
-        assertEquals(listOf("Seite 1", "« {book.page_button.previous}", "{book.page_button.next} »"), bedrock.buttons.take(3).map { plain(it.label) })
+        assertEquals(listOf("Seite 1", "« Vorherige Seite", "Nächste Seite »"), bedrock.buttons.take(3).map { plain(it.label) })
         assertEquals(Nav.Top("MINING", Nav.Overview, 4, "Spieler25"), bedrock.buttons[2].nav)
         val single = Screens.board(Boards.of("MINING", "t", page3.take(3), "Ich", 0, null), tabs, Nav.Overview, bedrock = false, clicks)
         assertEquals(2, single.body.size)
@@ -611,7 +611,7 @@ class ScreensTest {
         // The own overview's skills and leaderboard, then « Back as a tile in place of the Done footer
         val grid = own.buttons
         assertEquals(Nav.Close, own.exit!!.nav)
-        assertEquals(grid.map { plain(it.label) } + "« {gui.back}", screen.buttons.map { plain(it.label) })
+        assertEquals(grid.map { plain(it.label) } + "« Zurück", screen.buttons.map { plain(it.label) })
         assertEquals(grid.map { plain(it.tooltip ?: Component.empty()) }, screen.buttons.dropLast(1).map { plain(it.tooltip ?: Component.empty()) })
         assertEquals(skills.map { Nav.Skill(it.id, notch) }, screen.buttons.dropLast(2).map { it.nav })
         assertEquals(Nav.Top(null, notch, null, "Notch"), screen.buttons[screen.buttons.size - 2].nav)
@@ -621,7 +621,7 @@ class ScreensTest {
         assertNull(screen.exit)
         // The same on Bedrock: no place on the buttons, as on the own overview
         val bedrock = Screens.overview(notchOverview, words, bedrock = true, clicks, of = notch)
-        assertEquals(Screens.overview(overview, words, bedrock = true, clicks).buttons.map { plain(it.label) } + "« {gui.back}", bedrock.buttons.map { plain(it.label) })
+        assertEquals(Screens.overview(overview, words, bedrock = true, clicks).buttons.map { plain(it.label) } + "« Zurück", bedrock.buttons.map { plain(it.label) })
     }
 
     @Test
@@ -672,7 +672,7 @@ class ScreensTest {
         assertTrue(clickable(screen.body.single().text).isEmpty())
         assertFalse(Screens.HIGHLIGHT in colours(screen.body.single().text))
         assertEquals(Nav.Close, screen.exit!!.nav)
-        assertEquals("{gui.done}", plain(screen.exit.label))
+        assertEquals("Fertig", plain(screen.exit.label))
     }
 
     @Test
@@ -751,13 +751,13 @@ class ScreensTest {
                 val exit = screen.exit
                 assertTrue(exit == null || exit.nav == Nav.Close, plain(screen.title))
                 assertTrue(screen.buttons.isNotEmpty() || exit != null, plain(screen.title))
-                val backs = screen.buttons.filter { plain(it.label) == "« {gui.back}" }
+                val backs = screen.buttons.filter { plain(it.label) == "« Zurück" }
                 val last = screen.buttons.lastOrNull()
                 when {
                     exit != null -> assertTrue(backs.isEmpty())
                     // Without a footer the last tile is the way out: « Back, or Done on the own overview
                     last?.nav == Nav.Close -> {
-                        assertEquals("{gui.done}", plain(last.label), plain(screen.title))
+                        assertEquals("Fertig", plain(last.label), plain(screen.title))
                         assertTrue(backs.isEmpty(), plain(screen.title))
                     }
                     else -> assertEquals(listOf(last), backs, plain(screen.title))
@@ -826,5 +826,55 @@ class ScreensTest {
         } finally {
             Screens.features = de.devsylum.mcmmogui.platform.Features.ALL
         }
+    }
+
+    // ---- heads
+
+    private fun face(c: Component): net.kyori.adventure.text.`object`.PlayerHeadObjectContents {
+        fun find(x: Component): ObjectComponent? = x as? ObjectComponent ?: x.children().firstNotNullOfOrNull(::find)
+        return checkNotNull(find(c)).contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents
+    }
+
+    /**
+     * The 26.3 client takes a head with a name and an id for a complete profile and looks nothing up: without a skin,
+     * a default one. So never both without the skin.
+     */
+    @Test
+    fun `heads - an online player's skin as sent, else a Mojang UUID alone, else the name alone`() {
+        val mojang = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
+        // What an offline-mode server gives a player: version 3, no account behind it
+        val offline = java.util.UUID.nameUUIDFromBytes("OfflinePlayer:Lichtung".toByteArray(Charsets.UTF_8))
+        val signed = face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", "c2ln")))
+        assertEquals("Notch", signed.name())
+        assertEquals(mojang, signed.id())
+        assertEquals(listOf(Triple("textures", "dGV4dHVyZXM=", "c2ln")), signed.profileProperties().map { Triple(it.name(), it.value(), it.signature()) })
+        assertNull(face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", null))).profileProperties().single().signature())
+        val byId = face(Screens.head("Notch", mojang, null))
+        assertNull(byId.name())
+        assertEquals(mojang, byId.id())
+        for (uuid in listOf(offline, null)) {
+            val byName = face(Screens.head("Lichtung", uuid, null))
+            assertEquals("Lichtung", byName.name())
+            assertNull(byName.id())
+        }
+    }
+
+    @Test
+    fun `leaderboard - an online player's head with their skin, the others looked up by the client`() {
+        val mojang = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
+        val other = java.util.UUID.fromString("853c80ef-3c37-49fd-aa49-938b674adae6")
+        val board = Boards.of(
+            "MINING", "t", listOf("Notch" to 1000, "jeb_" to 900, "Lichtung" to 800), "Ich", 0, null,
+            uuidOf = { mapOf("Notch" to mojang, "jeb_" to other)[it] },
+        ) { name -> if (name == "Notch") Skin("dGV4dHVyZXM=", "c2ln") else null }
+        assertEquals(listOf(Skin("dGV4dHVyZXM=", "c2ln"), null, null), board.rows.map { it.skin })
+        val java = Screens.board(board, tabs, Nav.Overview, bedrock = false, clicks)
+        fun objects(x: Component): List<ObjectComponent> = (if (x is ObjectComponent) listOf(x) else emptyList()) + x.children().flatMap(::objects)
+        val heads = java.body.flatMap { objects(it.text) }.map { it.contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents }
+        assertEquals(3, heads.size)
+        assertEquals(listOf(1, 0, 0), heads.map { it.profileProperties().size })
+        assertEquals(listOf(other, null), heads.drop(1).map { it.id() })
+        assertEquals(listOf(null, "Lichtung"), heads.drop(1).map { it.name() })
+        assertTrue(heads.none { it.name() != null && it.id() != null && it.profileProperties().isEmpty() }, "$heads")
     }
 }
