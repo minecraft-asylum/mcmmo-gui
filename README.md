@@ -61,4 +61,4 @@ Built for and running on [Minecraft Asylum](https://minecraft-asylum.de/), our G
 
 ## License
 
-GPL-3.0-only, like mcMMO. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE).
