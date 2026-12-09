@@ -199,7 +199,7 @@ class ExtrasTest {
             val screen = Extras.treasures(fishing, words, bedrock, clicks, back, icons = false)
             assertEquals(1, screen.body.size)
             assertEquals(2, screen.columns)
-            assertEquals(listOf("Üblich · 3,5 %", "Unüblich · 2,75 %", "Episch · 1 %", "« {gui.back}"), screen.buttons.map { plain(it.label) })
+            assertEquals(listOf("Üblich · 3,5 %", "Unüblich · 2,75 %", "Episch · 1 %", "« Zurück"), screen.buttons.map { plain(it.label) })
             assertTrue(screen.buttons.all { it.width == Screens.BUTTON_WIDTH })
             val of = Nav.Treasures(TreasureKind.FISHING, back)
             assertEquals(listOf(Nav.TreasureRow(of, 0), Nav.TreasureRow(of, 1), Nav.TreasureRow(of, 3), back), screen.buttons.map { it.nav })
@@ -415,7 +415,7 @@ class ExtrasTest {
         val screen = Extras.preferences(all.copy(notifications = false), bedrock = false, clicks, Nav.Overview)
         assertEquals("Einstellungen", plain(screen.title))
         assertEquals(
-            listOf("Superfähigkeiten: An", "Skill-Nachrichten: Aus", "Level-up-Sound: An", "XP-Leisten: An", "« {gui.back}"),
+            listOf("Superfähigkeiten: An", "Skill-Nachrichten: Aus", "Level-up-Sound: An", "XP-Leisten: An", "« Zurück"),
             screen.buttons.map { plain(it.label) },
         )
         assertEquals(
@@ -434,7 +434,7 @@ class ExtrasTest {
     @Test
     fun `settings - a hidden switch has no button, the others keep their order`() {
         val screen = Extras.preferences(Switches(notifications = true), bedrock = false, clicks, Nav.Overview)
-        assertEquals(listOf("Skill-Nachrichten: An", "« {gui.back}"), screen.buttons.map { plain(it.label) })
+        assertEquals(listOf("Skill-Nachrichten: An", "« Zurück"), screen.buttons.map { plain(it.label) })
     }
 
     @Test

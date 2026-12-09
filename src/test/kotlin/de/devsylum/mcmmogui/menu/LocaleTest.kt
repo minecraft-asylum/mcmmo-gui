@@ -167,6 +167,29 @@ class LocaleTest {
         }
     }
 
+    /**
+     * The frame's own words, from the plugin's locale files rather than the client's: « Back as narrow as a tile (it is
+     * one on Bedrock and on another player's overview), Done and Cancel at 150 px. The page words are links on Java and
+     * Bedrock buttons, neither measured, but they must be there.
+     */
+    @Test
+    fun `the frame's own words fit, in every bundled language`() {
+        val failures = mutableListOf<String>()
+        for (name in Texts.BUNDLED) {
+            val texts = Properties().apply {
+                checkNotNull(LocaleTest::class.java.getResourceAsStream("/locales/locale_$name.properties")) { name }.reader(Charsets.UTF_8).use { load(it) }
+            }
+            fun word(key: String): String = checkNotNull(texts.getProperty(key)?.takeIf { it.isNotBlank() }) { "$name $key" }
+            fun check(label: String, width: Int) {
+                if (!LabelWidth.fits(LabelWidth.of(label), width)) failures += "$name: \"$label\" ${LabelWidth.of(label)} px > ${width - 4}"
+            }
+            check("« " + word("menu.back"), Screens.OVERVIEW_BUTTON_WIDTH)
+            for (key in listOf("menu.done", "menu.cancel")) check(word(key), Screens.BUTTON_WIDTH)
+            for (key in listOf("menu.page.previous", "menu.page.next")) word(key)
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    }
+
     @Test
     fun `mcMMO's console refusal comes out clean`() {
         assertTrue(Legacy.strip(get("Commands.NoConsole")!!).trim() == "Dieser Befehl kann nicht aus der Konsole verwendet werden.")

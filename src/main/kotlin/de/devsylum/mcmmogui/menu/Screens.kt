@@ -93,10 +93,13 @@ object Screens {
     val UNAVAILABLE: TextColor = NamedTextColor.GRAY
     val UNAVAILABLE_HINT: TextColor = NamedTextColor.RED
 
-    val BACK: Component = Component.textOfChildren(text("« "), Component.translatable("gui.back"))
-    val CLOSE: Component = Component.translatable("gui.done")
-    val PREVIOUS_PAGE: Component = Component.textOfChildren(text("« "), Component.translatable("book.page_button.previous"))
-    val NEXT_PAGE: Component = Component.textOfChildren(Component.translatable("book.page_button.next"), text(" »"))
+    // In the server's language like every other label, not the client's (gui.back, gui.done, book.page_button.*): the
+    // words are the client's own, taken into each locale file
+    val BACK: Component get() = text("« " + Texts.current.get("menu.back"))
+    val CLOSE: Component get() = text(Texts.current.get("menu.done"))
+    val CANCEL: Component get() = text(Texts.current.get("menu.cancel"))
+    val PREVIOUS_PAGE: Component get() = text("« " + Texts.current.get("menu.page.previous"))
+    val NEXT_PAGE: Component get() = text(Texts.current.get("menu.page.next") + " »")
 
     const val MORE = " »"
     val LEADERBOARD: String get() = Texts.current.get("menu.leaderboard")
