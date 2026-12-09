@@ -127,8 +127,17 @@ data class Board(
     // Why [marked] is not on the page
     val markNotice: String? = null,
 ) {
-    data class Row(val rank: Int, val name: String, val uuid: UUID?, val value: Int, val self: Boolean, val marked: Boolean = false)
+    /** [skin]: an online player's, for the head ([Screens.head]). */
+    data class Row(
+        val rank: Int, val name: String, val uuid: UUID?, val value: Int, val self: Boolean, val marked: Boolean = false, val skin: Skin? = null,
+    )
 }
+
+/**
+ * A player's skin as their profile carries it: Minecraft's `textures` property, base64, with Mojang's signature on an
+ * online-mode server (or behind a proxy that forwards it), none where a plugin made it up.
+ */
+data class Skin(val value: String, val signature: String?)
 
 data class Ranks(
     val title: String,
@@ -160,20 +169,23 @@ object Boards {
         hasNext: Boolean = false,
         marked: String? = null,
         markNotice: String? = null,
+        /** An online player's skin, by name. */
+        skinOf: (String) -> Skin? = { null },
     ): Board {
         val first = firstOf(page)
-        val rows = top.take(SIZE).mapIndexed { i, (name, value) -> row(first + i, name, value, viewer, marked, uuidOf) }
+        val rows = top.take(SIZE).mapIndexed { i, (name, value) -> row(first + i, name, value, viewer, marked, uuidOf, skinOf) }
         val listed = rows.any { it.self }
         val self = if (page == 1 && !listed && ownRank != null && ownRank > rows.size && ownValue > 0) {
-            row(ownRank, viewer, ownValue, viewer, marked, uuidOf)
+            row(ownRank, viewer, ownValue, viewer, marked, uuidOf, skinOf)
         } else null
         return Board(skillId, title, rows, self, page, hasNext, marked, markNotice)
     }
 
-    private fun row(rank: Int, name: String, value: Int, viewer: String, marked: String?, uuidOf: (String) -> UUID?) = Board.Row(
+    private fun row(rank: Int, name: String, value: Int, viewer: String, marked: String?, uuidOf: (String) -> UUID?, skinOf: (String) -> Skin?) = Board.Row(
         rank, name, uuidOf(name), value,
         self = name.equals(viewer, ignoreCase = true),
         marked = marked != null && name.equals(marked, ignoreCase = true),
+        skin = skinOf(name),
     )
 }
 

@@ -246,7 +246,7 @@ class SkillMenu(
                 val board = Boards.of(
                     skill?.name, title, top?.rows ?: emptyList(), player.name, source.ownValue(player, skill), own?.get(skill),
                     platform::cachedUuid, page, top?.hasNext ?: false, mark, markNotice,
-                )
+                ) { name -> Bukkit.getPlayerExact(name)?.let(platform::skin) }
                 show(player, target) { Screens.board(board, tabs, target.back, bedrock, it, if (top == null) Screens.NOT_LOADED else null) }
             }
         }

@@ -18,7 +18,9 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.`object`.ObjectContents
+import net.kyori.adventure.text.`object`.PlayerHeadObjectContents
 import java.util.Locale
+import java.util.UUID
 
 /** Where a click leads; « Back leads to `back`. */
 sealed interface Nav {
@@ -431,15 +433,40 @@ object Screens {
         }
         val parts = mutableListOf<Component>(text(Format.number(row.rank) + ". ", color ?: SOFT))
         if (!bedrock && features.objects) {
-            val head = ObjectContents.playerHead().name(row.name).hat(true)
-            row.uuid?.let { head.id(it) }
-            parts += Component.`object`(head.build())
+            parts += head(row.name, row.uuid, row.skin)
             parts += text(" ")
         }
         parts += text(row.name, color ?: NamedTextColor.WHITE)
         parts += text(SEPARATOR + Format.number(row.value), SOFT)
         return Component.textOfChildren(*parts.toTypedArray())
     }
+
+    /**
+     * A player's face, as the 26.3 client draws a head object (ResolvableProfile, read in its bytecode): a profile with
+     * both a name and an id counts as complete, so the client looks nothing up, and without a skin it draws one of the
+     * default skins, picked by the id's hash. That was every leaderboard row with a known UUID. A profile with only a
+     * name or only an id is looked up: in the tab list first (the server's own profile, skin included), then at Mojang,
+     * by name or by id.
+     *
+     * So: with [skin], the online player's own (Player#getPlayerProfile), all three, drawn as sent. Without it, a
+     * Mojang UUID (version 4) alone, which finds the skin even after a rename. Anything else, an offline-mode UUID
+     * (version 3, no account behind it) or none, the name alone, which Mojang answers with that name's skin.
+     */
+    internal fun head(name: String, uuid: UUID?, skin: Skin?): Component {
+        val head = ObjectContents.playerHead().hat(true)
+        when {
+            skin != null && uuid != null -> head.name(name).id(uuid).profileProperty(
+                if (skin.signature == null) PlayerHeadObjectContents.property(TEXTURES, skin.value)
+                else PlayerHeadObjectContents.property(TEXTURES, skin.value, skin.signature),
+            )
+            uuid != null && uuid.version() == MOJANG_UUID -> head.id(uuid)
+            else -> head.name(name)
+        }
+        return Component.`object`(head.build())
+    }
+
+    private const val TEXTURES = "textures"
+    private const val MOJANG_UUID = 4
 
     fun ranks(ranks: Ranks, clicks: Clicks, notice: String? = null): Screen {
         val exit = button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks)

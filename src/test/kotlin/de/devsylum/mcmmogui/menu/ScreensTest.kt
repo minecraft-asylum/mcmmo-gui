@@ -827,4 +827,54 @@ class ScreensTest {
             Screens.features = de.devsylum.mcmmogui.platform.Features.ALL
         }
     }
+
+    // ---- heads
+
+    private fun face(c: Component): net.kyori.adventure.text.`object`.PlayerHeadObjectContents {
+        fun find(x: Component): ObjectComponent? = x as? ObjectComponent ?: x.children().firstNotNullOfOrNull(::find)
+        return checkNotNull(find(c)).contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents
+    }
+
+    /**
+     * The 26.3 client takes a head with a name and an id for a complete profile and looks nothing up: without a skin,
+     * a default one. So never both without the skin.
+     */
+    @Test
+    fun `heads - an online player's skin as sent, else a Mojang UUID alone, else the name alone`() {
+        val mojang = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
+        // What an offline-mode server gives a player: version 3, no account behind it
+        val offline = java.util.UUID.nameUUIDFromBytes("OfflinePlayer:Lichtung".toByteArray(Charsets.UTF_8))
+        val signed = face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", "c2ln")))
+        assertEquals("Notch", signed.name())
+        assertEquals(mojang, signed.id())
+        assertEquals(listOf(Triple("textures", "dGV4dHVyZXM=", "c2ln")), signed.profileProperties().map { Triple(it.name(), it.value(), it.signature()) })
+        assertNull(face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", null))).profileProperties().single().signature())
+        val byId = face(Screens.head("Notch", mojang, null))
+        assertNull(byId.name())
+        assertEquals(mojang, byId.id())
+        for (uuid in listOf(offline, null)) {
+            val byName = face(Screens.head("Lichtung", uuid, null))
+            assertEquals("Lichtung", byName.name())
+            assertNull(byName.id())
+        }
+    }
+
+    @Test
+    fun `leaderboard - an online player's head with their skin, the others looked up by the client`() {
+        val mojang = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
+        val other = java.util.UUID.fromString("853c80ef-3c37-49fd-aa49-938b674adae6")
+        val board = Boards.of(
+            "MINING", "t", listOf("Notch" to 1000, "jeb_" to 900, "Lichtung" to 800), "Ich", 0, null,
+            uuidOf = { mapOf("Notch" to mojang, "jeb_" to other)[it] },
+        ) { name -> if (name == "Notch") Skin("dGV4dHVyZXM=", "c2ln") else null }
+        assertEquals(listOf(Skin("dGV4dHVyZXM=", "c2ln"), null, null), board.rows.map { it.skin })
+        val java = Screens.board(board, tabs, Nav.Overview, bedrock = false, clicks)
+        fun objects(x: Component): List<ObjectComponent> = (if (x is ObjectComponent) listOf(x) else emptyList()) + x.children().flatMap(::objects)
+        val heads = java.body.flatMap { objects(it.text) }.map { it.contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents }
+        assertEquals(3, heads.size)
+        assertEquals(listOf(1, 0, 0), heads.map { it.profileProperties().size })
+        assertEquals(listOf(other, null), heads.drop(1).map { it.id() })
+        assertEquals(listOf(null, "Lichtung"), heads.drop(1).map { it.name() })
+        assertTrue(heads.none { it.name() != null && it.id() != null && it.profileProperties().isEmpty() }, "$heads")
+    }
 }

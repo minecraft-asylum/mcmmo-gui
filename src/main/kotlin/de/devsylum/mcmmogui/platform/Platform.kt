@@ -1,6 +1,7 @@
 package de.devsylum.mcmmogui.platform
 
 import de.devsylum.mcmmogui.menu.Screen
+import de.devsylum.mcmmogui.menu.Skin
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -27,6 +28,9 @@ interface Platform {
 
     /** Without asking Mojang; null leaves the head to the client. */
     fun cachedUuid(name: String): UUID?
+
+    /** An online player's skin, as the server has it; null where it has none (offline mode without a skin plugin). */
+    fun skin(player: Player): Skin?
 
     /** [onClick] may be called on any thread. */
     fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit)
