@@ -35,8 +35,11 @@ sealed interface Nav {
     /** [name] null: the viewer's own. */
     data class Ranks(val name: String?) : Nav
     data object Close : Nav
-    /** The same dialog again: what a greyed-out button does, since a dialog can't disable one. */
-    data object Again : Nav
+    /**
+     * The same dialog again: what a greyed-out button does, since a dialog can't disable one. [reason]: why it is
+     * greyed, shown on top of the screen again where the screen has a line for it (the party screens).
+     */
+    data class Again(val reason: String? = null) : Nav
     /** The viewer's own rank only. */
     data class Treasures(val kind: TreasureKind, val back: Nav) : Nav
     /** One row of [of] as a list: Bedrock and clients without icons. */
@@ -63,11 +66,25 @@ data class Screen(
     val exit: Button?,
     /** Bedrock's form closes on every tap anyway; see [Screens.forBedrock]. */
     val closeOnClick: Boolean = false,
+    /** Text fields, between the body and the buttons. Their values come with the click. */
+    val inputs: List<Input> = emptyList(),
+    /**
+     * A confirmation: exactly two [buttons], yes and no, and Escape runs the second. Only where the second is a
+     * harmless Cancel.
+     */
+    val confirmation: Boolean = false,
 )
 
 data class Body(val text: Component, val width: Int)
 
-data class Button(val label: Component, val tooltip: Component?, val width: Int, val nav: Nav, val key: Key)
+/** [reason]: why a greyed-out button is greyed. Java shows it in the [tooltip]; Bedrock, which has none, under the label. */
+data class Button(val label: Component, val tooltip: Component?, val width: Int, val nav: Nav, val key: Key, val reason: Component? = null)
+
+/** The overview's way to the party screens. */
+data class PartyLink(val label: String, val nav: Nav)
+
+/** A one-line text field; its value arrives with the click under [key]. */
+data class Input(val key: String, val label: Component, val initial: String, val maxLength: Int, val width: Int = Screens.INPUT_WIDTH)
 
 /**
  * Bedrock players get no sprites or heads (Geyser's forms can't draw them), and buttons instead of clickable text.
@@ -88,6 +105,7 @@ object Screens {
     const val OVERVIEW_BUTTON_WIDTH = 100
     const val BUTTON_WIDTH = 150
     const val BODY_WIDTH = 340
+    const val INPUT_WIDTH = 200
 
     val HIGHLIGHT: TextColor = NamedTextColor.GOLD
     val LINK: TextColor = TextColor.color(0x8FD8F0)
@@ -155,8 +173,14 @@ object Screens {
 
     internal fun sprite(item: String): Component? = Sprites.of(item)?.component(features.itemAtlas)
 
-    /** [of]: another player's overview. */
-    fun overview(overview: Overview, words: Words, bedrock: Boolean, clicks: Clicks, icons: Boolean = true, of: Nav.Player? = null): Screen {
+    /**
+     * [of]: another player's overview. [party]: the way to the party screens, own overview only: a link beside
+     * Settings under the power level on Java, a tile beside Settings on Bedrock.
+     */
+    fun overview(
+        overview: Overview, words: Words, bedrock: Boolean, clicks: Clicks, icons: Boolean = true, of: Nav.Player? = null,
+        party: PartyLink? = null,
+    ): Screen {
         val sprites = sprites(icons, bedrock)
         val power = text(powerLevel(overview.power)).let { line ->
             if (overview.powerRank == null) line else Component.textOfChildren(line, text(SEPARATOR, SOFT), text(place(overview.powerRank)))
@@ -168,11 +192,14 @@ object Screens {
         // Boosts and settings are the viewer's own: none of it on another player's overview
         val boost = overview.boosts?.takeIf { of == null }?.let { Extras.overviewBoostLine(it, bedrock) }
         val settings = overview.settings && of == null
-        // The XP event (or the player's own perk) above the power level, Settings as a link under it. Bedrock's forms
-        // have no clickable text, so there Settings is a tile after the leaderboard.
+        val partyLink = party?.takeIf { of == null }
+        // The XP event (or the player's own perk) above the power level, Party and Settings as links under it.
+        // Bedrock's forms have no clickable text, so there they are tiles after the leaderboard.
         val settingsNav = Nav.Preferences(Nav.Overview)
-        val link = if (!settings || bedrock) null else link(text(Extras.PREFERENCES + MORE, LINK, TextDecoration.UNDERLINED), settingsNav, clicks)
-        if (settings && bedrock) buttons = buttons + button(text(Extras.PREFERENCES + MORE), null, OVERVIEW_BUTTON_WIDTH, settingsNav, clicks)
+        val ways = listOfNotNull(partyLink?.let { it.label to it.nav }, if (settings) Extras.PREFERENCES to settingsNav else null)
+        val links = if (bedrock) emptyList() else ways.map { (label, nav) -> link(text(label + MORE, LINK, TextDecoration.UNDERLINED), nav, clicks) }
+        val link = links.singleOrNull() ?: links.takeIf { it.isNotEmpty() }?.let { Component.join(JoinConfiguration.separator(text(SEPARATOR, FAINT)), it) }
+        if (bedrock) buttons = buttons + ways.map { (label, nav) -> button(text(label + MORE), null, OVERVIEW_BUTTON_WIDTH, nav, clicks) }
         val body = listOf(Body(lines(listOfNotNull(boost, power, link)), BODY_WIDTH))
         if (of != null) return withBack(title, body, buttons, COLUMNS, of.back, clicks)
         return Screen(title, body, buttons, COLUMNS, button(CLOSE, null, BUTTON_WIDTH, Nav.Close, clicks))
@@ -203,7 +230,7 @@ object Screens {
         val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
         val name = Component.textOfChildren(text(shown, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
-        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again, clicks)
+        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again(), clicks)
     }
 
     internal fun skillTooltip(entry: SkillEntry, words: Words, player: String? = null): Component {
@@ -285,15 +312,19 @@ object Screens {
 
     /**
      * The first locked ability is always named, even when a further rank comes first. Every other locked one shows only
-     * the level it unlocks at, as mcMMO hides them: no name or description, in the hover text neither.
+     * the level it unlocks at, as mcMMO hides them: no name or description, in the hover text neither. [named] names
+     * every one.
      */
-    internal fun abilityLines(abilities: List<Ability>, words: Words, bedrock: Boolean = false, hidden: String = HIDDEN): List<Component> {
+    internal fun abilityLines(
+        abilities: List<Ability>, words: Words, bedrock: Boolean = false, hidden: String = HIDDEN, named: Boolean = false,
+    ): List<Component> {
         val sorted = abilities.sortedWith(compareBy<Ability> { it.unlockLevel }.thenBy { it.name })
         val next = next(sorted)
         val firstLocked = sorted.firstOrNull { !it.unlocked }
         return sorted.map { ability ->
             val highlight = ability == next
-            val secret = !ability.unlocked && !highlight && ability != firstLocked
+            // [named]: nothing is a secret (the party's features)
+            val secret = !named && !ability.unlocked && !highlight && ability != firstLocked
             val line = if (ability.unlocked) {
                 val parts = mutableListOf<Component>(text("✔ ", NamedTextColor.GREEN), text(ability.name, if (highlight) HIGHLIGHT else null))
                 if (ability.maxRank > 1) parts += text(SEPARATOR + words.rank(ability.rank, ability.maxRank), SOFT)
@@ -445,9 +476,9 @@ object Screens {
     /**
      * A player's face, as the 26.3 client draws a head object (ResolvableProfile, read in its bytecode): a profile with
      * both a name and an id counts as complete, so the client looks nothing up, and without a skin it draws one of the
-     * default skins, picked by the id's hash. That was every leaderboard row with a known UUID. A profile with only a
-     * name or only an id is looked up: in the tab list first (the server's own profile, skin included), then at Mojang,
-     * by name or by id.
+     * default skins, picked by the id's hash. That was every party head and every leaderboard row with a known UUID. A
+     * profile with only a name or only an id is looked up: in the tab list first (the server's own profile, skin
+     * included), then at Mojang, by name or by id.
      *
      * So: with [skin], the online player's own (Player#getPlayerProfile), all three, drawn as sent. Without it, a
      * Mojang UUID (version 4) alone, which finds the skin even after a rename. Anything else, an offline-mode UUID
@@ -475,11 +506,11 @@ object Screens {
         return Screen(text(ranks.title), listOf(Body(body, BODY_WIDTH)), emptyList(), 2, exit)
     }
 
-    internal fun button(label: Component, tooltip: Component?, width: Int, nav: Nav, clicks: Clicks) =
-        Button(label, tooltip, width, nav, clicks.key(nav))
+    internal fun button(label: Component, tooltip: Component?, width: Int, nav: Nav, clicks: Clicks, reason: Component? = null) =
+        Button(label, tooltip, width, nav, clicks.key(nav), reason)
 
     private fun unavailable(label: String, reason: String, clicks: Clicks) =
-        button(text(label, UNAVAILABLE), text(reason, UNAVAILABLE_HINT), BUTTON_WIDTH, Nav.Again, clicks)
+        button(text(label, UNAVAILABLE), text(reason, UNAVAILABLE_HINT), BUTTON_WIDTH, Nav.Again(), clicks)
 
     internal fun iconLabel(label: String, icon: String, width: Int, noIcon: Boolean): Component {
         val sprite = if (noIcon) null else sprite(icon)
@@ -518,10 +549,15 @@ object Screens {
     fun forBedrock(screen: Screen): Screen = screen.copy(
         title = percents(screen.title),
         body = screen.body.map { it.copy(text = percents(it.text)) },
-        buttons = screen.buttons.map { it.copy(label = percents(onLight(it.label, null))) },
+        inputs = screen.inputs.map { it.copy(label = percents(it.label)) },
+        buttons = screen.buttons.map { it.copy(label = percents(onLight(withReason(it), null))) },
         exit = screen.exit?.let { it.copy(label = percents(onLight(it.label, null))) },
         closeOnClick = true,
     )
+
+    /** A greyed-out button's reason as a second line: Geyser's form neither greys a button nor shows a tooltip. */
+    private fun withReason(button: Button): Component =
+        button.reason?.let { Component.textOfChildren(button.label, Component.newline(), it.color(UNAVAILABLE_HINT)) } ?: button.label
 
     /**
      * The Bedrock client reads a form's text as one of its format strings, in which "%" starts a translation key or an

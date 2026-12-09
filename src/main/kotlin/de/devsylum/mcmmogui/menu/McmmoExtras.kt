@@ -1,5 +1,6 @@
 package de.devsylum.mcmmogui.menu
 
+import com.gmail.nossr50.api.PartyAPI
 import com.gmail.nossr50.commands.XprateCommand
 import com.gmail.nossr50.config.SoundConfig
 import com.gmail.nossr50.config.experience.ExperienceConfig
@@ -258,8 +259,17 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
             xpBars = if (from23 && ExperienceConfig.getInstance().isExperienceBarsEnabled && source.mayRun(player, "mmoxpbar")) barsOn(mmo) else null,
             sneakOnly = general.abilitiesOnlyActivateWhenSneaking,
             reminder = mcMMO.p.advancedConfig.allowPlayerTips(),
+            teleports = mmo.partyTeleportRecord?.isEnabled?.takeIf { teleportSetting(player, "toggle") },
+            teleportConfirm = mmo.partyTeleportRecord?.isConfirmRequired?.takeIf { teleportSetting(player, "acceptall") },
         )
     }
+
+    /**
+     * Whether the party's Settings can show a teleport setting: mcMMO's party system on and /ptp with [node] permitted
+     * (`acceptany` asks `acceptall`'s, as PtpCommand does). Not the party, nor its level: the setting is the player's own.
+     */
+    private fun teleportSetting(player: Player, node: String): Boolean =
+        PartyAPI.isPartySystemEnabled() && player.hasPermission(Nodes.PTP) && player.hasPermission("${Nodes.PTP}.$node")
 
     /** Off: every non-child skill's bar disabled, what `/mmoxpbar disable` leaves. Null when it can't be read. */
     private fun barsOn(mmo: McMMOPlayer): Boolean? = optional("XP bar state", null) {
@@ -272,7 +282,9 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
      * Puts [setting] to [on] without a chat line, where it differs; KeptSettings restores the switches with it at
      * join. The three plain switches through the toggles mcMMO's own commands flip (McMMOPlayer has no setters); the
      * XP bars through what `/mmoxpbar disable` and `reset` run underneath, without their chat lines
-     * (McmmoMembers.BarSetting, a private method, as mcMMO's public ones post a line). True where it ends at [on].
+     * (McmmoMembers.BarSetting, a private method, as mcMMO's public ones post a line). The party teleport settings
+     * through the toggles /ptp toggle and /ptp acceptany flip, on the player's PartyTeleportRecord (no API has it), without
+     * their chat line. True where it ends at [on].
      */
     fun set(mmo: McMMOPlayer, setting: Setting, on: Boolean): Boolean = optional("${setting.key} switch", false) {
         when (setting) {
@@ -296,6 +308,16 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
                     if (on) bars.reset(mmo.experienceBarManager) else bars.hideAll(mmo.experienceBarManager)
                 }
                 barsOn(mmo) == on
+            }
+            Setting.TELEPORTS -> {
+                val record = mmo.partyTeleportRecord ?: return@optional false
+                if (record.isEnabled != on) record.toggleEnabled()
+                record.isEnabled == on
+            }
+            Setting.TELEPORT_CONFIRM -> {
+                val record = mmo.partyTeleportRecord ?: return@optional false
+                if (record.isConfirmRequired != on) record.toggleConfirmRequired()
+                record.isConfirmRequired == on
             }
         }
     }

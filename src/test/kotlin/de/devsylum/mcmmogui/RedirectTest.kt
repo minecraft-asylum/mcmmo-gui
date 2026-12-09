@@ -2,6 +2,7 @@ package de.devsylum.mcmmogui
 
 import de.devsylum.mcmmogui.menu.Boards
 import de.devsylum.mcmmogui.menu.Nav
+import de.devsylum.mcmmogui.menu.PartyNav
 import java.util.Locale
 import java.util.Properties
 import kotlin.test.Test
@@ -59,8 +60,9 @@ class RedirectTest {
         commands: Map<String, String> = this.commands,
         mayRun: (String) -> Boolean = everything,
         on: Boolean = true,
+        party: Boolean = false,
         from23: Boolean = true,
-    ): Nav? = Redirect.forMessage(message, commands::get, skills, mayRun, from23 = from23) { on }?.nav
+    ): Nav? = Redirect.forMessage(message, commands::get, skills, mayRun, partyOn = { party }, from23 = from23) { on }?.nav
 
     @Test
     fun `mctop opens the leaderboard, overall or a skill's`() {
@@ -267,6 +269,30 @@ class RedirectTest {
     fun `a German name mcMMO didn't rewrite is no command`() {
         // en_US locale, or mcMMO's listener didn't run: /bergbau isn't registered, the server says so
         assertNull(open("/bergbau"))
+    }
+
+    @Test
+    fun `with the party screens on, what shows the party opens them - every other party command stays mcMMO's`() {
+        for (line in listOf("/party", "/party info", "/party help", "/party ?", "/PARTY INFO", "/mcmmo:party")) {
+            assertEquals(PartyNav.Home(), open(line, party = true), line)
+        }
+        for (line in listOf(
+            "/party create Bergwerk", "/party join Notch", "/party accept", "/party invite Notch", "/party quit", "/party info Notch",
+            "/party alliance", "/ptp", "/ptp Notch", "/ptp accept",
+        )) assertNull(open(line, party = true), line)
+        assertNull(open("/party", party = false))
+        assertNull(open("/party", party = true, mayRun = { it != "party" }))
+    }
+
+    @Test
+    fun `a typed party invite names whom it invites, any other line nobody`() {
+        val command = { label: String -> commands[label] }
+        assertEquals("Notch", Redirect.typedInvite("/party invite Notch", command))
+        assertEquals("not", Redirect.typedInvite("/mcmmo:PARTY INVITE not", command))
+        for (line in listOf(
+            "/party invite", "/party invite Notch extra", "/party invite  Notch", "/party join Notch", "/party", "/ptp Notch",
+            "/plot invite Notch", "party invite Notch",
+        )) assertNull(Redirect.typedInvite(line, command), line)
     }
 
     @Test

@@ -32,8 +32,8 @@ interface Platform {
     /** An online player's skin, as the server has it; null where it has none (offline mode without a skin plugin). */
     fun skin(player: Player): Skin?
 
-    /** [onClick] may be called on any thread. */
-    fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit)
+    /** [onClick] may be called on any thread; its third argument reads the dialog's text fields by key. */
+    fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit)
 
     companion object {
         private const val PAPER = "de.devsylum.mcmmogui.platform.PaperPlatform"

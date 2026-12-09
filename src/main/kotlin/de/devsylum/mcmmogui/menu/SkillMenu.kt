@@ -31,10 +31,18 @@ class SkillMenu(
     private val extras: McmmoExtras,
     private val platform: Platform,
     private val icons: Boolean = true,
+    /** config.yml's `party`: the party screens, and the overview's way to them. */
+    partyScreens: Boolean = false,
+    redirecting: Boolean = true,
     // Told before a switch (to restore first, should that still be waiting) and after it, to store what mcMMO now has
     private val switching: (Player, McMMOPlayer) -> Unit = { _, _ -> },
     private val switched: (Player, Set<Setting>) -> Unit = { _, _ -> },
-) : Listener {
+) : Listener, MenuHost {
+
+    private val lastSeen = LastSeen(plugin)
+
+    /** Null with the party screens off. Its listener is registered with this one. */
+    val party: PartyMenu? = if (partyScreens) PartyMenu(plugin, PartySource(plugin.logger, source, lastSeen::of, platform::skin), platform, this, redirecting, icons, switching, switched) else null
 
     private val gate = ClickGate<Nav>()
     // For Nav.Again
@@ -54,9 +62,10 @@ class SkillMenu(
     }
 
     /** Main thread. */
-    fun open(player: Player, nav: Nav) {
+    override fun open(player: Player, nav: Nav) {
         if (nav == Nav.Close) return close(player)
-        val target = if (nav == Nav.Again) last[player.uniqueId] ?: Nav.Overview else nav
+        if (nav is Nav.Again && nav.reason != null) party?.again(player, nav.reason)
+        val target = if (nav is Nav.Again) last[player.uniqueId] ?: Nav.Overview else nav
         val mmo = source.profile(player)
         if (mmo == null) {
             close(player)
@@ -70,8 +79,10 @@ class SkillMenu(
         val words = source.words()
         when (target) {
             Nav.Overview -> withRanks(player) { places ->
-                show(player, target) { Screens.overview(ownOverview(source.overview(own, places), player, mmo), words, bedrock, it, icons) }
+                val link = party?.link(player)
+                show(player, target) { Screens.overview(ownOverview(source.overview(own, places), player, mmo), words, bedrock, it, icons, party = link) }
             }
+            is PartyNav -> party?.open(player, mmo, target, words, bedrock) ?: close(player)
             is Nav.Skill -> {
                 val skill = skill(target.id) ?: return open(player, target.of ?: Nav.Overview)
                 val of = target.of
@@ -120,7 +131,7 @@ class SkillMenu(
                 if (!switches.any) return open(player, target.back)
                 show(player, target) { Extras.preferences(switches, bedrock, it, target.back, done?.text, extras.blastMining(), done?.refused == true) }
             }
-            Nav.Close, Nav.Again, is Nav.Run -> close(player)
+            Nav.Close, is Nav.Again, is Nav.Run -> close(player)
         }
     }
 
@@ -253,17 +264,23 @@ class SkillMenu(
     }
 
     /** closeDialog() alone can leave the screen the dialog came from open. */
-    fun close(player: Player) {
+    override fun close(player: Player) {
         platform.closeDialog(player)
         player.closeInventory()
     }
 
-    private fun show(player: Player, nav: Nav, build: (Clicks) -> Screen) {
+    override fun show(player: Player, nav: Nav, build: (Clicks) -> Screen) {
         if (!player.isOnline) return
         val shown = gate.show(player.uniqueId)
-        val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else it }
-        last[player.uniqueId] = nav
-        platform.show(player, screen)
+        try {
+            val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else it }
+            last[player.uniqueId] = nav
+            platform.show(player, screen)
+        } catch (e: RuntimeException) {
+            // The gate already took the old dialog's clicks: closed rather than left up, dead
+            plugin.logger.warning("Could not show ${player.name} the menu ($nav): $e")
+            close(player)
+        }
     }
 
     /** Null when the database didn't answer. */
@@ -315,9 +332,11 @@ class SkillMenu(
         })
     }
 
-    fun onClick(player: Player, key: Key) {
+    fun onClick(player: Player, key: Key, typed: (String) -> String? = { null }) {
         if (key.namespace() != ClickGate.NAMESPACE) return
-        val nav = gate.accept(player.uniqueId, key) ?: return
+        val clicked = gate.accept(player.uniqueId, key) ?: return
+        // A text field's value comes with its button's click
+        val nav = if (clicked is PartyNav.Submit) clicked.copy(typed = typed(PartyScreens.INPUT) ?: "") else clicked
         // The event may arrive off the main thread
         val handle = Runnable { if (player.isOnline) open(player, nav) }
         if (Bukkit.isPrimaryThread()) handle.run() else Bukkit.getScheduler().runTask(plugin, handle)
@@ -328,6 +347,8 @@ class SkillMenu(
         val id = event.player.uniqueId
         gate.forget(id)
         last.remove(id)
+        party?.forget(id)
+        lastSeen.quit(id)
         feedback.remove(id)
     }
 

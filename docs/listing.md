@@ -3,7 +3,7 @@
 Kept in step with README.md.
 
 Title: **mcMMO GUI**
-Summary: In-game menus for mcMMO. Browse skills, abilities, guides and leaderboards in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition. Free and open-source.
+Summary: In-game menus for mcMMO. Browse skills, abilities, guides, leaderboards and your party in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition. Free and open-source.
 
 ---
 
@@ -16,6 +16,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, and your next goals.
 - **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
 - **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
+- **Parties.** Create, join and run your mcMMO party: invitations, open parties, teleports, party chat, XP sharing and alliances.
 - **A single command.** Remember just one command: `/skills`.
 - **mcMMO's commands.** Optionally re-routes mcMMO's commands for veterans who are used to them (e.g. `/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …).
 - **mcMMO's content.** Skill and ability names, guides and stats come from mcMMO's locale, including custom overrides. Where mcMMO's guides are outdated or its texts untranslated, mcMMO GUI fills in corrected ones.
@@ -38,6 +39,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - `/skills top [skill]` – opens a leaderboard
 - `/skills settings` – opens your mcMMO settings. Unlike in mcMMO, they are kept when you log out.
 - `/skills inspect [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
+- `/skills party` – opens the party screens (requires mcMMO's `/party` permission)
 - `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
 
 **Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).
@@ -47,7 +49,9 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | Option | Default | |
 |---|---|---|
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
-| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, …) open the menus. `false`: they work as in mcMMO. |
+| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, `/party`, …) open the menus. `false`: they work as in mcMMO. |
+| `party` | `true` | The party screens. `false`: no party menu, and `/party` works as in mcMMO. |
+| `fix-party-size-counting` | `true` | Offline members count toward mcMMO's `Party.MaxSize`, also for `/party join` and `/party accept`, and a failed join keeps you in your old party. Applies with `party: false` too. `false`: as in mcMMO. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
 | `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and informs operators on join. |
 | `updates.auto-update` | `false` | Downloads new releases automatically, installed at the next restart. |

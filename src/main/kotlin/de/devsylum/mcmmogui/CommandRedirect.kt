@@ -46,7 +46,8 @@ class CommandRedirect(
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onCommand(event: PlayerCommandPreprocessEvent) {
         val player = event.player
-        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }, from23) { true } ?: return
+        val party = { menu.party?.available(player) == true }
+        val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }, party, from23) { true } ?: return
         event.isCancelled = true
         val open = Runnable { if (player.isOnline) menu.open(player, hit.nav) }
         if (Bukkit.isPrimaryThread()) open.run() else Bukkit.getScheduler().runTask(plugin, open)

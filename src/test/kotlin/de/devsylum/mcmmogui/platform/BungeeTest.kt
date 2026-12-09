@@ -13,7 +13,14 @@ import de.devsylum.mcmmogui.menu.Tab
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
+import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
+import de.devsylum.mcmmogui.menu.Button
+import de.devsylum.mcmmogui.menu.Input
+import de.devsylum.mcmmogui.menu.Nav
+import net.md_5.bungee.api.dialog.ConfirmationDialog
 import net.md_5.bungee.api.dialog.DialogBase
+import net.md_5.bungee.api.dialog.input.TextInput
 import net.md_5.bungee.api.dialog.MultiActionDialog
 import net.md_5.bungee.api.dialog.NoticeDialog
 import net.md_5.bungee.api.dialog.action.CustomClickAction
@@ -113,5 +120,40 @@ class BungeeTest {
         assertEquals(page.buttons.last().key.asString(), (dialog.actions().last().action() as CustomClickAction).id())
         assertEquals(DialogBase.AfterAction.NONE, dialog.base.afterAction())
         assertEquals(DialogBase.AfterAction.CLOSE, Bungee.dialog(Screens.forBedrock(page)).base.afterAction())
+    }
+
+    private fun button(label: String) = Button(Component.text(label), null, 150, Nav.Close, Key.key("mcmmo-gui", "menu.1/${n++}"))
+
+    @Test
+    fun `a text field - its key, label, initial value and length limit`() {
+        val screen = Screen(
+            Component.text("Name the party"), emptyList(), listOf(button("Create"), button("« Back")), 2, exit = null,
+            inputs = listOf(Input("text", Component.text("Party name"), "Bergwerk", 16)),
+        )
+        val dialog = assertIs<MultiActionDialog>(Bungee.dialog(screen))
+        val input = assertIs<TextInput>(dialog.base.inputs().single())
+        assertEquals("text", input.key())
+        assertEquals("Bergwerk", input.initial())
+        assertEquals(16, input.maxLength())
+        assertEquals(Screens.INPUT_WIDTH, input.width())
+        assertEquals("Party name", input.label().toPlainText())
+    }
+
+    @Test
+    fun `a confirmation - yes and no, in that order`() {
+        val screen = Screen(Component.text("Leave?"), emptyList(), listOf(button("Leave"), button("Cancel")), 2, exit = null, confirmation = true)
+        val dialog = assertIs<ConfirmationDialog>(Bungee.dialog(screen))
+        assertEquals(screen.buttons[0].key.asString(), (dialog.yes().action() as CustomClickAction).id())
+        assertEquals(screen.buttons[1].key.asString(), (dialog.no().action() as CustomClickAction).id())
+    }
+
+    @Test
+    fun `a text field's value is read from the click's JSON`() {
+        val data = JsonObject().apply { add("text", JsonPrimitive("Lich")); add("n", JsonPrimitive(3)) }
+        assertEquals("Lich", Bungee.text(data, "text"))
+        assertEquals("3", Bungee.text(data, "n"))
+        assertNull(Bungee.text(data, "missing"))
+        assertNull(Bungee.text(null, "text"))
+        assertNull(Bungee.text(JsonPrimitive("x"), "text"))
     }
 }

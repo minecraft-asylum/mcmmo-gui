@@ -7,9 +7,21 @@
 # Skill names, descriptions and guides come from mcMMO, so mcMMO's own locale overrides apply to them.
 locale: auto
 
-# Whether /mcstats, /mcmmo, /mctop, /mcrank, /inspect <player>, /<skill> and /<skill> ? open the menu.
+# Whether /mcstats, /mcmmo, /mctop, /mcrank, /inspect <player>, /<skill>, /<skill> ? and, with the party screens,
+# /party, /party info and /party help open the menu.
 # false: they work as in mcMMO.
 redirect-mcmmo-commands: true
+
+# Party screens. false: no party menu, /party answers in chat as mcMMO has it
+# (fix-party-size-counting below still applies to typed commands).
+party: true
+
+# A party is full when its members reach mcMMO's Party.MaxSize, online or
+# offline, on every path: the menu, /party join and /party accept. A player
+# who tries to join a full or disbanded party stays in their old one.
+# Applies with party: false too. false: typed commands count as mcMMO does
+# (the menu still counts all members).
+fix-party-size-counting: true
 
 # Item icons before the skill names. Bedrock players and Minecraft below 1.21.9 never get them.
 icons: true

@@ -265,7 +265,12 @@ data class Switches(
     val sneakOnly: Boolean = false,
     // mcMMO reminds a player with messages off once an hour (Feedback.PlayerTips)
     val reminder: Boolean = false,
+    // The two party teleport settings (/ptp toggle, /ptp acceptany): on the party's Settings, not on these. Kept
+    // across logins with the others; null without /ptp's permission for it or with mcMMO's party system off
+    val teleports: Boolean? = null,
+    val teleportConfirm: Boolean? = null,
 ) {
+    /** Whether the menu's Settings has a switch: the party teleport settings are the party screens'. */
     val any: Boolean get() = listOfNotNull(abilities, notifications, sound, xpBars).isNotEmpty()
 }
 

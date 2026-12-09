@@ -13,6 +13,16 @@ object Bedrock {
 
     fun isBedrock(id: UUID): Boolean = check?.let { runCatching { it(id) }.getOrNull() } ?: (id.mostSignificantBits == 0L)
 
+    /** Floodgate's prefix for Bedrock names (".Name" on many servers); null without Floodgate. */
+    fun namePrefix(): String? = try {
+        val api = Class.forName("org.geysermc.floodgate.api.FloodgateApi")
+        api.getMethod("getPlayerPrefix").invoke(api.getMethod("getInstance").invoke(null)) as? String
+    } catch (_: ReflectiveOperationException) {
+        null
+    } catch (_: LinkageError) {
+        null
+    }
+
     private fun floodgate(): ((UUID) -> Boolean)? = api(
         "org.geysermc.floodgate.api.FloodgateApi", "getInstance", "isFloodgatePlayer",
     )

@@ -19,6 +19,10 @@ enum class Setting(val key: String) {
     NOTIFICATIONS("skill-messages"),
     SOUND("level-up-sound"),
     XP_BARS("xp-bars"),
+    /** Whether teleports to the player are on (/ptp toggle): Off against Ask me and On, on the party's "Teleports to me". */
+    TELEPORTS("party-teleports"),
+    /** Whether they need confirming (/ptp acceptany): Ask me against On; kept while Off, for when it is on again. */
+    TELEPORT_CONFIRM("party-teleport-confirm"),
     ;
 
     /** Its state in [switches]; null where Settings hides it. */
@@ -27,18 +31,21 @@ enum class Setting(val key: String) {
         NOTIFICATIONS -> switches.notifications
         SOUND -> switches.sound
         XP_BARS -> switches.xpBars
+        TELEPORTS -> switches.teleports
+        TELEPORT_CONFIRM -> switches.teleportConfirm
     }
 }
 
 /**
- * mcMMO forgets its four personal switches at logout; this keeps them, in the player's own data (PersistentDataContainer,
+ * mcMMO forgets its four personal switches and the two party teleport settings at logout; this keeps them, in the player's own data (PersistentDataContainer,
  * on this server only), and puts them back quietly once mcMMO has the player loaded.
  *
  * What is stored is mcMMO's state read back, not the clicks: after a switch in the menu, and at quit (or shutdown), so
- * that the typed commands (/mcability, /mcnotify, /mclevelupsound, /mmoxpbar) count as well. Reading it back at quit is
+ * that the typed commands (/mcability, /mcnotify, /mclevelupsound, /mmoxpbar, /ptp toggle, /ptp acceptany) count as well. Reading it back at quit is
  * the one point every path passes; the commands themselves can't be watched reliably (console, other plugins'
  * performCommand, aliases), and a crash loses only what was typed since the player's last switch in the menu. A switch Settings hides (no permission,
- * off on the server, older mcMMO) is neither stored nor restored, and its stored value is kept for when it shows again.
+ * off on the server, older mcMMO; for the teleport settings, /ptp's permission and mcMMO's party system, whether the
+ * player is in a party or not) is neither stored nor restored, and its stored value is kept for when it shows again.
  *
  * mcMMO's McMMOPlayerProfileLoadEvent can't be the trigger: it fires on the loading thread before the McMMOPlayer is
  * tracked (PlayerProfileLoadingTask schedules ApplySuccessfulProfile, then calls the event), so UserManager has no
