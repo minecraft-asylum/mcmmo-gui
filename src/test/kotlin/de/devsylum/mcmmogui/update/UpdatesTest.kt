@@ -38,33 +38,32 @@ class UpdatesTest {
     }
 
     @Test
-    fun `the update - newest release on the running major for this server, never a beta`() {
+    fun `the update - the newest release for this server, never a beta`() {
         val releases = list(version("1.3.0"), version("1.4.0", type = "beta"), version("1.3.5", games = "\"26.3\""), version("1.1.0"))
-        assertEquals("1.3.5", Updates("1.2.0", "26.3", "paper", releases).update?.version)
+        assertEquals("1.3.5", Updates("1.2.0", "26.3", "paper", releases).newest?.version)
         // 1.3.5 isn't listed for 1.21.8
-        assertEquals("1.3.0", Updates("1.2.0", "1.21.8", "paper", releases).update?.version)
-        assertNull(Updates("1.3.5", "26.3", "paper", releases).update)
-        assertNull(Updates("1.2.0", "26.3", "folia", releases).update)
+        assertEquals("1.3.0", Updates("1.2.0", "1.21.8", "paper", releases).newest?.version)
+        assertNull(Updates("1.3.5", "26.3", "paper", releases).newest)
+        assertNull(Updates("1.2.0", "26.3", "folia", releases).newest)
     }
 
     @Test
-    fun `a new major version is announced, not offered`() {
-        val releases = list(version("2.0.0"), version("1.3.0"))
-        val updates = Updates("1.2.0", "26.3", "spigot", releases)
-        assertEquals("1.3.0", updates.update?.version)
-        assertEquals("2.0.0", updates.newMajor?.version)
+    fun `a new major version is an update like any other`() {
+        val updates = Updates("1.2.0", "26.3", "spigot", list(version("2.0.0"), version("1.3.0")))
+        assertEquals("2.0.0", updates.newest?.version)
+        assertNull(updates.unfit)
     }
 
     @Test
-    fun `staged by hand - the newest release for this server, a new major version too`() {
+    fun `the newest release that doesn't run on this server`() {
         val releases = list(version("3.0.0", games = "\"26.4\""), version("2.1.0", type = "beta"), version("2.0.0"), version("1.3.0"))
         val updates = Updates("1.2.0", "26.3", "paper", releases)
-        assertEquals("1.3.0", updates.update?.version)
         assertEquals("2.0.0", updates.newest?.version)
-        // 3.0.0 is announced, but doesn't run here
-        assertEquals("3.0.0", updates.newMajor?.version)
-        assertEquals("1.3.0", Updates("1.2.0", "26.3", "paper", list(version("1.3.0"))).newest?.version)
-        assertNull(Updates("2.0.0", "26.3", "paper", releases).newest)
+        assertEquals("3.0.0", updates.unfit?.version)
+        val newestRuns = Updates("2.0.0", "26.3", "paper", releases)
+        assertNull(newestRuns.newest)
+        assertEquals("3.0.0", newestRuns.unfit?.version)
+        assertNull(Updates("3.0.0", "26.4", "paper", releases).unfit)
         assertNull(Updates("1.2.0", "26.3", "folia", releases).newest)
     }
 

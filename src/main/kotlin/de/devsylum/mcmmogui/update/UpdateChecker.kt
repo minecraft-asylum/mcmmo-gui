@@ -1,9 +1,12 @@
 package de.devsylum.mcmmogui.update
 
+import de.devsylum.mcmmogui.MenuCommand
 import de.devsylum.mcmmogui.platform.Platform
 import de.devsylum.mcmmogui.text.Texts
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.event.EventHandler
@@ -19,6 +22,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Asks Modrinth for its version list, and Hangar while Modrinth doesn't list the project; nothing about the server is sent. */
@@ -33,6 +37,7 @@ class UpdateChecker(
     private val current = plugin.description.version
     private val http = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build()
     private val agent = "minecraft-asylum/mcmmo-gui/$current (${Release.PROJECT_PAGE})"
+    private val command = updateCommand(plugin.name)
 
     @Volatile private var found: Updates? = null
     @Volatile private var staged: Release? = null
@@ -63,13 +68,8 @@ class UpdateChecker(
         failedLast = false
         val before = found
         found = updates
-        updates.update?.takeIf { it.version != before?.update?.version }?.let {
-            plugin.logger.info(Texts.current.get("update.available", it.version, current, it.page))
-        }
-        updates.newMajor?.takeIf { it.version != before?.newMajor?.version }?.let {
-            plugin.logger.info("mcMMO GUI ${it.version} is a new major version, not installed automatically: ${it.page}")
-        }
-        if (autoUpdate) updates.update?.let(::stage)
+        announcements(Texts.current, updates, before, current).forEach(plugin.logger::info)
+        if (autoUpdate) updates.newest?.let(::stage)
     }
 
     /** Auto-update: only once a release has been out for [delay]. */
@@ -84,9 +84,9 @@ class UpdateChecker(
     }
 
     /**
-     * `/skills update`: an admin's choice, so no [delay], any major version, and whether [autoUpdate] is on doesn't
-     * matter. The rest holds: a release (no beta), for this Minecraft version and server software, the listed
-     * checksum. [reply] is called on the main thread, once or more.
+     * `/skills update`: an admin's choice, so no [delay], and whether [autoUpdate] is on doesn't matter. The rest
+     * holds: a release (no beta), for this Minecraft version and server software, the listed checksum. [reply] is
+     * called on the main thread, once or more.
      */
     fun stageNow(by: String, reply: (String) -> Unit) {
         if (!staging.compareAndSet(false, true)) {
@@ -114,7 +114,7 @@ class UpdateChecker(
         found = updates
         val server = "${platform.name} ${minecraft()}"
         val release = updates.newest ?: run {
-            val unfit = updates.newMajor?.let { " ${it.version} is out, but not for $server: ${it.page}" } ?: ""
+            val unfit = updates.unfit?.let { " ${it.version} doesn't run on $server. Changelog: ${it.page}" } ?: ""
             reply("Nothing staged: no release newer than $current for $server.$unfit")
             return
         }
@@ -134,12 +134,9 @@ class UpdateChecker(
         }
         plugin.logger.info("$by staged mcMMO GUI ${release.version} (running $current) in ${plugin.server.updateFolderFile.path}")
         reply(Texts.current.get("update.staged", release.version))
-        if (Updates.major(release.version) != Updates.major(current)) {
-            reply("${release.version} is a new major version; what changed: ${release.page}")
-        }
     }
 
-    /** What is staged already is as new or newer: the auto-update doesn't replace an admin's new major version with a smaller step. */
+    /** What is staged already is as new or newer: the auto-update doesn't replace what an admin staged with an older version. */
     private fun stagedCovers(release: Release): Boolean = staged?.let { !Updates.isNewer(it.version, release.version) } == true
 
     private fun blocker(release: Release): String? = when {
@@ -160,15 +157,16 @@ class UpdateChecker(
     fun onJoin(event: PlayerJoinEvent) {
         val player = event.player
         if (!player.hasPermission(PERMISSION)) return
-        val update = found?.update
+        // What a click on the notice stages, so the line names that version
+        val newest = found?.newest
         val done = staged
-        val (line, page) = when {
-            done != null && (update == null || !Updates.isNewer(done.version, update.version)) ->
-                Texts.current.get("update.staged", done.version) to done.page
-            update != null -> Texts.current.get("update.available", update.version, current, update.page) to update.page
+        val notice = when {
+            done != null && (newest == null || !Updates.isNewer(done.version, newest.version)) ->
+                text(Texts.current.get("update.staged", done.version), NamedTextColor.YELLOW).clickEvent(ClickEvent.openUrl(done.page))
+            newest != null -> availableNotice(Texts.current, newest, current, command)
             else -> return
         }
-        platform.send(player, text(line, NamedTextColor.YELLOW).clickEvent(ClickEvent.openUrl(page)))
+        platform.send(player, notice)
     }
 
     private fun get(uri: URI): String {
@@ -217,6 +215,22 @@ class UpdateChecker(
         }
 
         private fun request(uri: URI, agent: String) = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("User-Agent", agent).GET().build()
+
+        /** `/mcmmo-gui:skills update`: Bukkit's prefix for [pluginName]'s own command, which no other plugin's /skills takes. */
+        fun updateCommand(pluginName: String): String = "/${pluginName.lowercase(Locale.ROOT)}:${MenuCommand.NAME} $ARGUMENT"
+
+        /** For the console, once per new version: the newest release this server can run, which `/skills update` stages. */
+        internal fun announcements(texts: Texts, updates: Updates, before: Updates?, current: String): List<String> {
+            val newest = updates.newest ?: return emptyList()
+            if (newest.version == before?.newest?.version) return emptyList()
+            return listOf(texts.get("update.available", newest.version, current, newest.page))
+        }
+
+        /** On join: clicking it runs [command], which stages [release] (or whatever is newest by then). */
+        internal fun availableNotice(texts: Texts, release: Release, current: String, command: String): Component =
+            text(texts.get("update.available", release.version, current, release.page), NamedTextColor.YELLOW)
+                .clickEvent(ClickEvent.runCommand(command))
+                .hoverEvent(HoverEvent.showText(text(texts.get("update.click"))))
 
         internal fun couldNotCheck(e: Exception): String =
             "Could not check for new versions (${e.message ?: e}). Check for them here: ${Release.DOWNLOAD_PAGE}"

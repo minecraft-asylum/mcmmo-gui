@@ -104,26 +104,22 @@ data class Release(
     }
 }
 
-/** [newMajor] is only announced, never auto-updated to: it may need more than replacing the jar. */
+/** Releases only, never a beta; any newer version counts, a new major version too. */
 class Updates(private val current: String, private val minecraft: String, private val loader: String, releases: List<Release>) {
 
-    private val newestFirst = releases.filter { it.type == "release" && major(it.version) != null }
+    private val newestFirst = releases.filter { it.type == "release" && VERSION.containsMatchIn(it.version) }
         .sortedWith { a, b -> compare(b.version, a.version) }
 
-    val update: Release? = newestFirst.firstOrNull { major(it.version) == major(current) && fits(it) }
-        ?.takeIf { isNewer(current, it.version) }
-
-    val newMajor: Release? = major(current)?.let { running ->
-        newestFirst.firstOrNull { (major(it.version) ?: 0) > running }
-    }
-
-    /** What `/skills update` stages: the newest release for this server, a new major version too. */
+    /** The newest release for this Minecraft version and server software: announced, auto-updated to, staged by `/skills update`. */
     val newest: Release? = newestFirst.firstOrNull(::fits)?.takeIf { isNewer(current, it.version) }
+
+    /** The newest release, when it is newer than the running one but doesn't run on this server. */
+    val unfit: Release? = newestFirst.firstOrNull()?.takeIf { isNewer(current, it.version) && !fits(it) }
 
     private fun fits(release: Release) = minecraft in release.gameVersions && loader in release.loaders
 
     companion object {
-        fun major(version: String): Int? = Regex("^(\\d{1,9})\\.\\d+").find(version)?.groupValues?.get(1)?.toInt()
+        private val VERSION = Regex("^\\d{1,9}\\.\\d+")
 
         fun isNewer(current: String, candidate: String): Boolean = compare(candidate, current) > 0
 

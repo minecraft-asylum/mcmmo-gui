@@ -45,8 +45,8 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
 | `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, …) open the menus. `false`: they work as in mcMMO. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
-| `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and tells operators on join. |
-| `updates.auto-update` | `false` | Downloads new releases of the same major version automatically, installed at the next restart. |
+| `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and tells the console and operators on join; clicking the notice in chat runs `/skills update`. |
+| `updates.auto-update` | `false` | Downloads every new release that runs on this server automatically, installed at the next restart. |
 | `updates.auto-update-delay` | `3d` | How long a release must be out before it's downloaded automatically. |
 
 The plugin checks Modrinth for new versions (Hangar until the Modrinth listing is approved; it can install them automatically if you enable it in the config) and reports anonymous usage statistics to [bStats](https://bstats.org/), which can be disabled in `plugins/bStats/config.yml`.
