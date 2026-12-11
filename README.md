@@ -16,7 +16,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 - **A single command.** Remember just one command: `/skills`.
 - **mcMMO's commands.** Optionally re-routes mcMMO's commands for veterans who are used to them (e.g. `/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …).
 - **mcMMO's content.** Skill and ability names, guides and stats come from mcMMO's locale, including custom overrides. Where mcMMO's guides are outdated or its texts untranslated, mcMMO GUI fills in corrected ones.
-- **14 languages.** Fully translated in 14, available in every language mcMMO supports, and automatically uses your server's mcMMO language. Single texts can be changed in `plugins/mcMMO-GUI/locale_override.properties` ([English reference](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)).
+- **14 languages.** Fully translated in 14, available in every language mcMMO supports, and automatically uses your server's mcMMO language. Texts can be customized in `plugins/mcMMO-GUI/locale_override.properties` ([all keys](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)). Skill names, descriptions and guides come from mcMMO and follow its locale overrides.
 - **Bedrock Edition support.** Players get the same screens as native forms (via Geyser).
 - **Free.** The plugin is completely free and open-source under GPLv3.
 
@@ -45,8 +45,8 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
 | `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, …) open the menus. `false`: they work as in mcMMO. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
-| `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and tells the console and operators on join; clicking the notice in chat runs `/skills update`. |
-| `updates.auto-update` | `false` | Downloads every new release that runs on this server automatically, installed at the next restart. |
+| `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and informs operators on join. |
+| `updates.auto-update` | `false` | Downloads new releases automatically, installed at the next restart. |
 | `updates.auto-update-delay` | `3d` | How long a release must be out before it's downloaded automatically. |
 
 The plugin checks Modrinth for new versions (Hangar until the Modrinth listing is approved; it can install them automatically if you enable it in the config) and reports anonymous usage statistics to [bStats](https://bstats.org/), which can be disabled in `plugins/bStats/config.yml`.

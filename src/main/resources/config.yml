@@ -1,23 +1,23 @@
 # mcMMO GUI. Changes take effect at the next restart.
 
-# The language of the plugin's own few texts. auto: the one mcMMO runs (General.Locale). Or one of: en_US, cs_CZ, cy,
-# da, de, es, fi, fr, hu_HU, it, ja_JP, ko, lt_LT, nl, pl, pt_BR, ru, sv, th_TH, zh_CN, zh_TW.
-# To change single texts, put their lines into plugins/mcMMO-GUI/locale_override.properties; the English
-# reference: https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties
+# Language of the menus. auto: mcMMO's language. Or one of: en_US, cs_CZ, cy, da, de, es, fi, fr, hu_HU, it, ja_JP,
+# ko, lt_LT, nl, pl, pt_BR, ru, sv, th_TH, zh_CN, zh_TW.
+# To customize texts, add them with their keys to plugins/mcMMO-GUI/locale_override.properties. All keys:
+# https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties
+# Skill names, descriptions and guides come from mcMMO, so mcMMO's own locale overrides apply to them.
 locale: auto
 
 # Whether /mcstats, /mcmmo, /mctop, /mcrank, /inspect <player>, /<skill> and /<skill> ? open the menu.
-# false: they answer in chat, and only /skills opens it.
+# false: they work as in mcMMO.
 redirect-mcmmo-commands: true
 
 # Item icons before the skill names. Bedrock players and Minecraft below 1.21.9 never get them.
 icons: true
 
 updates:
-  # Ask Modrinth for new versions at startup and every 12 hours, and tell the console and players with
-  # mcmmo-gui.update when they join; /skills update installs it at the next restart, and a click on the notice runs it.
+  # Check for new versions and inform operators.
   check: true
-  # Download every new release that runs on this server into plugins/update, checked against its listed checksum.
+  # Install new releases automatically at the next restart.
   auto-update: false
-  # How long a version must have been out before it is downloaded, so a bad release can be pulled first.
+  # How long a release must be out before it's installed automatically.
   auto-update-delay: 3d
