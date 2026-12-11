@@ -67,7 +67,29 @@ data class SkillPage(
     // The treasure views this page links to, with mcMMO's name for each; the viewer's own page only
     val treasures: List<Pair<TreasureKind, String>> = emptyList(),
     val boosts: Boosts? = null,
+    // mcMMO's hardcore modes on for this skill; the viewer's own page only
+    val hardcore: List<Hardcore> = emptyList(),
 )
+
+/**
+ * One of mcMMO's hardcore modes, switched on for a skill: on death the player loses [percent] of their levels above
+ * [threshold] ([Mode.DEATH_PENALTY]); a player who kills them takes [percent] of their levels, once those are above
+ * [threshold] ([Mode.VAMPIRISM]). As HardcoreManager counts them.
+ */
+data class Hardcore(val mode: Mode, val percent: Double, val threshold: Int) {
+    enum class Mode { DEATH_PENALTY, VAMPIRISM }
+
+    companion object {
+        /**
+         * The modes on for one skill, from what mcMMO's config answers for it now ([on]) and for every skill
+         * ([percent], [threshold]). A child skill has none: HardcoreManager goes over the non-child skills only. A share
+         * of 0 takes nothing.
+         */
+        fun of(child: Boolean, on: (Mode) -> Boolean, percent: (Mode) -> Double, threshold: (Mode) -> Int): List<Hardcore> =
+            if (child) emptyList()
+            else Mode.entries.filter(on).map { Hardcore(it, percent(it), threshold(it)) }.filter { it.percent > 0.0 }
+    }
+}
 
 data class GuidePage(
     val skillId: String,

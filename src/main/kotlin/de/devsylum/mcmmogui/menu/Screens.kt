@@ -282,6 +282,8 @@ object Screens {
             }
             if (entry.name in boosts.luck) summary += Extras.luckLine(boosts.names)
         }
+        // What a death costs in this skill, where mcMMO's hardcore modes are on for it
+        if (of == null) page.hardcore.forEach { summary += Extras.hardcoreLine(it) }
 
         val body = mutableListOf(Body(lines(summary), BODY_WIDTH))
         if (page.abilities.isNotEmpty()) {

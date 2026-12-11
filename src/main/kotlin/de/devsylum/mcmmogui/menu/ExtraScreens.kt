@@ -237,6 +237,27 @@ object Extras {
     /** Endurance under the super ability's cooldown line: it lasts longer. */
     fun endurancePerkLine(names: PerkNames, seconds: Int): Component = perkLine(names.activation, t("menu.boosts.endurance", Format.number(seconds)))
 
+    /**
+     * "Death penalty: you lose 75 % of your levels when you die", "Vampirism: a player who kills you takes 5 % of your
+     * levels": one body line each, in every bundled language (HardcoreTest). With a threshold, the levels above it
+     * (death penalty) or the level it starts at (vampirism: once the levels are above it).
+     */
+    fun hardcoreLine(mode: Hardcore): Component {
+        val share = Format.chance(mode.percent)
+        return when (mode.mode) {
+            Hardcore.Mode.DEATH_PENALTY -> perkLine(
+                t("menu.hardcore.death-penalty"),
+                if (mode.threshold > 0) t("menu.hardcore.death-penalty.above", share, Format.number(mode.threshold))
+                else t("menu.hardcore.death-penalty.line", share),
+            )
+            Hardcore.Mode.VAMPIRISM -> perkLine(
+                t("menu.hardcore.vampirism"),
+                if (mode.threshold > 0) t("menu.hardcore.vampirism.from", share, Format.number(mode.threshold + 1))
+                else t("menu.hardcore.vampirism.line", share),
+            )
+        }
+    }
+
     private fun perkLine(name: String, what: String): Component = Component.textOfChildren(text("$name: "), text(what, SOFT))
 
     /** The overview's skill tooltips: one line, without the parts. */

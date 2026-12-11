@@ -13,7 +13,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 ![Overview of all mcMMO skills as a native Minecraft GUI](https://cdn.modrinth.com/data/cS7NoTsV/images/78469fdc9d018ca3229e71cbea3cbc1270f9c974.png)
 
 - **Your skills at a glance.** A quick overview of all your skills and their levels.
-- **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, and your next goals.
+- **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, hardcore death penalties, and your next goals.
 - **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
 - **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
 - **Parties.** Create, join and run your mcMMO party: invitations, open parties, teleports, party chat, XP sharing and alliances.

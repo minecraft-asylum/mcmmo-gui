@@ -145,7 +145,10 @@ class SkillMenu(
     private fun ownPage(page: SkillPage, player: Player, mmo: McMMOPlayer, skill: PrimarySkillType): SkillPage {
         val boosts = extras.boosts(player, mmo)
         val switches = extras.switches(player, mmo)
-        return page.copy(skill = ownEntry(page.skill, boosts, switches, mmo), treasures = extras.treasureLinks(player, mmo, skill), boosts = boosts)
+        return page.copy(
+            skill = ownEntry(page.skill, boosts, switches, mmo), treasures = extras.treasureLinks(player, mmo, skill), boosts = boosts,
+            hardcore = extras.hardcore(skill),
+        )
     }
 
     /** No boost line on a child skill, which gains no XP of its own, nor on one at its level cap. */
