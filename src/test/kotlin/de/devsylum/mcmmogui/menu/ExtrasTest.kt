@@ -184,6 +184,20 @@ class ExtrasTest {
     }
 
     @Test
+    fun `every icon carries the half-strength shadow, on buttons and inline`() {
+        val tile = Screens.skillButton(SkillEntry(id = "MINING", name = "Bergbau", icon = "iron_pickaxe", level = 10, xp = 1, xpToNext = 2, rank = 1), words, noIcon = false, clicks)
+        val treasures = Extras.treasureButton(TreasureKind.FISHING, "Schätze", noIcon = false, clicks, back)
+        val heads = TreasureRow(Component.text("Zombie"), items = listOf(item("rotten_flesh"), item("zombie_head")))
+        val icons = objects(tile.label) + objects(treasures.label) +
+            objects(Extras.treasures(fishing, words, bedrock = false, clicks, back).title) +
+            objects(Extras.iconLine(TreasureKind.FISHING, fishing.rows[0])) + objects(Extras.iconLine(TreasureKind.SHAKE, heads)) +
+            Screens.head("Notch", null, null)
+        assertTrue(icons.size > 6)
+        assertTrue(icons.all { it.shadowColor() == de.devsylum.mcmmogui.text.ICON_SHADOW }, "${icons.map { it.shadowColor() }}")
+        assertTrue(de.devsylum.mcmmogui.text.ICON_SHADOW.alpha() in 1 until 0xFF)
+    }
+
+    @Test
     fun `each treasure view has its own icon, on its button and in its title`() {
         val icons = TreasureKind.entries.map { it.icon }
         assertEquals(icons.size, icons.toSet().size)

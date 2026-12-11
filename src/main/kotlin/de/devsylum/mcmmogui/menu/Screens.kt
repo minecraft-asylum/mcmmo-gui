@@ -5,6 +5,7 @@ import de.devsylum.mcmmogui.text.LabelWidth
 import de.devsylum.mcmmogui.text.Legacy
 import de.devsylum.mcmmogui.text.Sprites
 import de.devsylum.mcmmogui.text.Texts
+import de.devsylum.mcmmogui.text.icon
 import de.devsylum.mcmmogui.platform.Features
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.api.BinaryTagHolder
@@ -462,7 +463,7 @@ object Screens {
             uuid != null && uuid.version() == MOJANG_UUID -> head.id(uuid)
             else -> head.name(name)
         }
-        return Component.`object`(head.build())
+        return icon(head.build())
     }
 
     private const val TEXTURES = "textures"
