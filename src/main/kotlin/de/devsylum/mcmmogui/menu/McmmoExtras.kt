@@ -32,9 +32,9 @@ import java.util.logging.Logger
 import kotlin.math.roundToInt
 
 /**
- * McmmoSource's reads for the treasure views, Settings and the boost lines. Main thread. mcMMO's public API has none of
- * it (no treasures, rates, perks or switches in com.gmail.nossr50.api), so these are mcMMO's internals, each read
- * the way mcMMO's own commands read it.
+ * McmmoSource's reads for the treasure views, Settings, the boost lines and the hardcore lines. Main thread. mcMMO's
+ * public API has none of it (no treasures, rates, perks, switches or hardcore settings in com.gmail.nossr50.api), so
+ * these are mcMMO's internals, each read the way mcMMO's own code reads it.
  */
 class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, private val source: McmmoSource) {
 
@@ -325,6 +325,38 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
     /** Whether a skill page says abilities are off: while they are, on a skill with a super ability. */
     fun abilitiesOff(switches: Switches, skill: PrimarySkillType): Boolean =
         switches.abilities == false && optional("super abilities", false) { mcMMO.p.skillTools.getSuperAbility(skill) != null }
+
+    // ---------- Hardcore ----------
+
+    /**
+     * mcMMO's hardcore modes on for [skill], as the server has them now: GeneralConfig has setters for them, so they are
+     * read for every page rather than once. GeneralConfig's getters, which HardcoreManager itself reads on each death;
+     * mcMMO's API has none of it.
+     */
+    fun hardcore(skill: PrimarySkillType): List<Hardcore> = optional("hardcore modes", emptyList()) {
+        val config = mcMMO.p.generalConfig
+        Hardcore.of(
+            McmmoSkills.isChild(skill),
+            on = {
+                when (it) {
+                    Hardcore.Mode.DEATH_PENALTY -> config.getHardcoreStatLossEnabled(skill)
+                    Hardcore.Mode.VAMPIRISM -> config.getHardcoreVampirismEnabled(skill)
+                }
+            },
+            percent = {
+                when (it) {
+                    Hardcore.Mode.DEATH_PENALTY -> config.hardcoreDeathStatPenaltyPercentage
+                    Hardcore.Mode.VAMPIRISM -> config.hardcoreVampirismStatLeechPercentage
+                }
+            },
+            threshold = {
+                when (it) {
+                    Hardcore.Mode.DEATH_PENALTY -> config.hardcoreDeathStatPenaltyLevelThreshold
+                    Hardcore.Mode.VAMPIRISM -> config.hardcoreVampirismLevelThreshold
+                }
+            },
+        )
+    }
 
     fun blastMining(): String = optional("Blast Mining's name", "Blast Mining") { subName(SubSkillType.MINING_BLAST_MINING) }
 
