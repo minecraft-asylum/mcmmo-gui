@@ -3,12 +3,22 @@ package de.devsylum.mcmmogui.text
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.`object`.ObjectContents
+import net.kyori.adventure.text.format.ShadowColor
+
+/**
+ * Shadow of every icon, sprites and heads. The client's default is a dark copy of the sprite; a half-strength grey
+ * reads cleaner and keeps thin icons visible.
+ */
+internal val ICON_SHADOW: ShadowColor = ShadowColor.shadowColor(0x803F3F3F.toInt())
+
+/** An icon in text or on a button: [contents] as an object component, with [ICON_SHADOW]. */
+internal fun icon(contents: ObjectContents): Component = Component.`object`(contents).shadowColor(ICON_SHADOW)
 
 /** Before 1.21.11 item textures are in the block atlas. */
 data class Sprite(val atlas: String, val path: String) {
     fun component(itemAtlas: Boolean = true): Component {
         val shown = if (!itemAtlas && atlas == ITEMS) BLOCKS else atlas
-        return Component.`object`(ObjectContents.sprite(Key.key(shown), Key.key(path)))
+        return icon(ObjectContents.sprite(Key.key(shown), Key.key(path)))
     }
 
     companion object {

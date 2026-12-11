@@ -11,6 +11,7 @@ import de.devsylum.mcmmogui.menu.Screens.linkTo
 import de.devsylum.mcmmogui.text.Format
 import de.devsylum.mcmmogui.text.LabelWidth
 import de.devsylum.mcmmogui.text.Texts
+import de.devsylum.mcmmogui.text.icon
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
 import net.kyori.adventure.text.event.HoverEvent
@@ -48,7 +49,7 @@ object Extras {
         val (name, id, hash) = HEADS[item] ?: return null
         val textures = """{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/$hash"}}}"""
         val value = java.util.Base64.getEncoder().encodeToString(textures.toByteArray(Charsets.UTF_8))
-        return Component.`object`(
+        return icon(
             ObjectContents.playerHead().name(name).id(java.util.UUID.fromString(id))
                 .profileProperty(PlayerHeadObjectContents.property("textures", value)).hat(true).build(),
         )
