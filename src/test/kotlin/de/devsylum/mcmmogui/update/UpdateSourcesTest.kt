@@ -120,7 +120,6 @@ class UpdateSourcesTest {
         }.toString())!!
         assertEquals(listOf("1.3.0", "1.2.0", "1.1.0", "1.0.0"), snapshot.map { it.version })
         assertEquals("snapshot", snapshot.first().type)
-        assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", snapshot).update?.version)
         assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", snapshot).newest?.version)
         // Another platform changes nothing
         val velocity = Release.parseHangar(newest {
@@ -137,14 +136,14 @@ class UpdateSourcesTest {
     @Test
     fun `Hangar's releases fit the server's Minecraft version`() {
         val releases = Release.parseHangar(hangar)!!
-        assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", releases).update?.version)
-        assertEquals("1.2.0", Updates("1.0.0", "1.21.7", "paper", releases).update?.version)
+        assertEquals("1.2.0", Updates("1.1.0", "26.3", "paper", releases).newest?.version)
+        assertEquals("1.2.0", Updates("1.0.0", "1.21.7", "paper", releases).newest?.version)
         // The same jar runs on Spigot
-        assertEquals("1.2.0", Updates("1.1.0", "1.21.8", "spigot", releases).update?.version)
+        assertEquals("1.2.0", Updates("1.1.0", "1.21.8", "spigot", releases).newest?.version)
         // Hangar lists Paper's versions only, from 1.21.7
-        assertNull(Updates("1.1.0", "1.21.6", "spigot", releases).update)
+        assertNull(Updates("1.1.0", "1.21.6", "spigot", releases).newest)
         assertNull(Updates("1.1.0", "26.4", "paper", releases).newest)
-        assertNull(Updates("1.2.0", "26.3", "paper", releases).update)
-        assertNull(Updates("1.1.0", "26.3", "folia", releases).update)
+        assertNull(Updates("1.2.0", "26.3", "paper", releases).newest)
+        assertNull(Updates("1.1.0", "26.3", "folia", releases).newest)
     }
 }
