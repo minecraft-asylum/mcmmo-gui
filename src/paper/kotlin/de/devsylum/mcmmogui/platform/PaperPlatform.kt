@@ -10,6 +10,7 @@ import io.papermc.paper.registry.data.dialog.ActionButton
 import io.papermc.paper.registry.data.dialog.DialogBase
 import io.papermc.paper.registry.data.dialog.action.DialogAction
 import io.papermc.paper.registry.data.dialog.body.DialogBody
+import io.papermc.paper.registry.data.dialog.input.DialogInput
 import io.papermc.paper.registry.data.dialog.type.DialogType
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.key.Key
@@ -43,12 +44,13 @@ class PaperPlatform : Platform {
     override fun skin(player: Player): Skin? =
         player.playerProfile.properties.firstOrNull { it.name == "textures" }?.let { Skin(it.value, it.signature) }
 
-    override fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit) {
+    override fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {
             @EventHandler
             fun onClick(event: PlayerCustomClickEvent) {
                 val player = (event.commonConnection as? PlayerGameConnection)?.player ?: return
-                onClick(player, event.identifier)
+                val response = event.dialogResponseView
+                onClick(player, event.identifier) { key -> response?.getText(key) }
             }
         }, plugin)
     }
@@ -61,10 +63,17 @@ class PaperPlatform : Platform {
             // Bedrock's form closes on a tap anyway: see Screens.forBedrock
             .afterAction(if (screen.closeOnClick) DialogBase.DialogAfterAction.CLOSE else DialogBase.DialogAfterAction.NONE)
             .body(screen.body.map { DialogBody.plainMessage(it.text, it.width) })
+            .inputs(screen.inputs.map { DialogInput.text(it.key, it.label).initial(it.initial.take(it.maxLength)).maxLength(it.maxLength).width(it.width).build() })
             .build()
         val exit = screen.exit?.let(::button)
-        val type = if (screen.buttons.isEmpty()) DialogType.notice(requireNotNull(exit) { "a dialog without buttons needs its exit" })
-        else DialogType.multiAction(screen.buttons.map(::button), exit, screen.columns)
+        val type = when {
+            screen.confirmation -> {
+                val (yes, no) = screen.buttons.map(::button).also { require(it.size == 2) { "a confirmation has two buttons" } }
+                DialogType.confirmation(yes, no)
+            }
+            screen.buttons.isEmpty() -> DialogType.notice(requireNotNull(exit) { "a dialog without buttons needs its exit" })
+            else -> DialogType.multiAction(screen.buttons.map(::button), exit, screen.columns)
+        }
         return Dialog.create { it.empty().base(base).type(type) }
     }
 

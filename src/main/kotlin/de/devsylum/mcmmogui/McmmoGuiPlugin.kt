@@ -8,6 +8,7 @@ import de.devsylum.mcmmogui.menu.Screens
 import de.devsylum.mcmmogui.menu.SkillMenu
 import de.devsylum.mcmmogui.platform.Features
 import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.text.McmmoText
 import de.devsylum.mcmmogui.text.Texts
 import de.devsylum.mcmmogui.update.UpdateChecker
 import org.bstats.bukkit.Metrics
@@ -60,15 +61,24 @@ class McmmoGuiPlugin : JavaPlugin() {
         )
 
         source = McmmoSource(logger, mcmmo)
+        // McmmoLocale is the one reader of mcMMO's locale: no arguments through LocaleLoader's one-argument overload,
+        // and our pull requests' texts where they apply
+        McmmoText.lookup = { key, args -> source.locale.text(key, *args) }
         extras = McmmoExtras(logger, mcmmo, source)
         kept = KeptSettings(this, source, extras)
         server.pluginManager.registerEvents(kept, this)
         kept.start()
-        val menu = SkillMenu(this, source, extras, platform, icons = config.getBoolean(ICONS, true), switching = kept::switching, switched = kept::chosen)
-        server.pluginManager.registerEvents(menu, this)
-        platform.listenClicks(this, menu::onClick)
         redirecting = config.getBoolean(REDIRECT, true)
+        val partyScreens = config.getBoolean(PARTY, true)
+        val menu = SkillMenu(
+            this, source, extras, platform, icons = config.getBoolean(ICONS, true), partyScreens = partyScreens, redirecting = redirecting,
+            switching = kept::switching, switched = kept::chosen,
+        )
+        server.pluginManager.registerEvents(menu, this)
+        menu.party?.let { server.pluginManager.registerEvents(it, this) }
+        platform.listenClicks(this, menu::onClick)
         if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source, extras), this)
+        if (config.getBoolean(FIX_PARTY_SIZE, true)) server.pluginManager.registerEvents(PartySizeListener(source.locale), this)
 
         val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
         val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
@@ -122,6 +132,8 @@ class McmmoGuiPlugin : JavaPlugin() {
         const val AUTO = "auto"
         const val REDIRECT = "redirect-mcmmo-commands"
         const val ICONS = "icons"
+        const val PARTY = "party"
+        const val FIX_PARTY_SIZE = "fix-party-size-counting"
         const val UPDATES_CHECK = "updates.check"
         const val UPDATES_AUTO = "updates.auto-update"
         const val UPDATES_DELAY = "updates.auto-update-delay"

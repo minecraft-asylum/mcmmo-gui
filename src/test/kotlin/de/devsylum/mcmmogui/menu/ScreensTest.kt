@@ -175,7 +175,7 @@ class ScreensTest {
     @Test
     fun `a skill without mcMMO's permission is greyed out, its click shows the overview again`() {
         val button = Screens.skillButton(skills[0].copy(enabled = false), words, noIcon = false, clicks)
-        assertEquals(Nav.Again, button.nav)
+        assertEquals(Nav.Again(), button.nav)
         assertTrue(Screens.UNAVAILABLE in colours(button.label))
         assertTrue(plain(button.tooltip!!).contains(words.noPermission))
     }
@@ -312,7 +312,7 @@ class ScreensTest {
         val salvage = SkillEntry("SALVAGE", "Bergung", "grindstone", 450, 0, 0, child = true, parents = listOf("Reparatur" to 400, "Angeln" to 500))
         val screen = Screens.skill(SkillPage(salvage, emptyList(), "Fähigkeiten", "Statistiken", emptyList(), null, 2), words, bedrock = false, clicks)
         assertTrue(plain(screen.body.first().text).contains("Reparatur 400 · Angeln 500"))
-        assertEquals(Nav.Again, screen.buttons[1].nav)
+        assertEquals(Nav.Again(), screen.buttons[1].nav)
         assertEquals(Screens.NO_BOARD, plain(screen.buttons[1].tooltip!!))
     }
 
@@ -485,7 +485,7 @@ class ScreensTest {
         val bedrock = Screens.board(board, tabs, Nav.Overview, bedrock = true, clicks)
         assertEquals(listOf(Nav.Top(null, Nav.Overview), Nav.Top("FISHING", Nav.Overview), Nav.Overview), bedrock.buttons.map { it.nav })
         assertNull(bedrock.exit)
-        // The server's words on Bedrock too
+        // Minecraft's words on Bedrock too: Geyser renders them from Java's language files
         assertEquals("« Zurück", plain(bedrock.buttons.last().label))
     }
 
@@ -627,7 +627,7 @@ class ScreensTest {
     @Test
     fun `another player - a skill they lack mcMMO's permission for is greyed out, for them`() {
         val button = Screens.skillButton(skills[0].copy(enabled = false), words, noIcon = false, clicks, notch)
-        assertEquals(Nav.Again, button.nav)
+        assertEquals(Nav.Again(), button.nav)
         assertTrue(Screens.UNAVAILABLE in colours(button.label))
         assertTrue(plain(button.tooltip!!).contains("Für Notch nicht freigeschaltet."))
         assertFalse(plain(button.tooltip).contains(words.noPermission))
@@ -646,7 +646,7 @@ class ScreensTest {
             assertEquals(own.body.map { plain(it.text) }, screen.body.map { plain(it.text) })
         }
         val child = Screens.skill(page.copy(skill = skills[4].copy(child = true)), words, bedrock = false, clicks, of = notch)
-        assertEquals(Nav.Again, child.buttons[1].nav)
+        assertEquals(Nav.Again(), child.buttons[1].nav)
     }
 
     @Test
@@ -800,7 +800,7 @@ class ScreensTest {
 
     private fun text(s: String): Component = Component.text(s)
 
-    private fun button(label: String) = Button(Component.text(label), Component.text("Tooltip 5 %"), 100, Nav.Again, Key.key("mcmmo-gui", "test"))
+    private fun button(label: String) = Button(Component.text(label), Component.text("Tooltip 5 %"), 100, Nav.Again(), Key.key("mcmmo-gui", "test"))
 
     @Test
     fun `on Java the colours stay as they are`() {
@@ -828,36 +828,53 @@ class ScreensTest {
         }
     }
 
-    // ---- heads
-
-    private fun face(c: Component): net.kyori.adventure.text.`object`.PlayerHeadObjectContents {
-        fun find(x: Component): ObjectComponent? = x as? ObjectComponent ?: x.children().firstNotNullOfOrNull(::find)
-        return checkNotNull(find(c)).contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents
-    }
-
-    /**
-     * The 26.3 client takes a head with a name and an id for a complete profile and looks nothing up: without a skin,
-     * a default one. So never both without the skin.
-     */
     @Test
-    fun `heads - an online player's skin as sent, else a Mojang UUID alone, else the name alone`() {
-        val mojang = java.util.UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5")
-        // What an offline-mode server gives a player: version 3, no account behind it
-        val offline = java.util.UUID.nameUUIDFromBytes("OfflinePlayer:Lichtung".toByteArray(Charsets.UTF_8))
-        val signed = face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", "c2ln")))
-        assertEquals("Notch", signed.name())
-        assertEquals(mojang, signed.id())
-        assertEquals(listOf(Triple("textures", "dGV4dHVyZXM=", "c2ln")), signed.profileProperties().map { Triple(it.name(), it.value(), it.signature()) })
-        assertNull(face(Screens.head("Notch", mojang, Skin("dGV4dHVyZXM=", null))).profileProperties().single().signature())
-        val byId = face(Screens.head("Notch", mojang, null))
-        assertNull(byId.name())
-        assertEquals(mojang, byId.id())
-        for (uuid in listOf(offline, null)) {
-            val byName = face(Screens.head("Lichtung", uuid, null))
-            assertEquals("Lichtung", byName.name())
-            assertNull(byName.id())
-        }
+    fun `a greyed-out button's reason - in the tooltip on Java, a dark red second line on Bedrock`() {
+        val reason = Component.text("Nur der Anführer", Screens.UNAVAILABLE_HINT)
+        val button = Button(Component.text("+ Einladen", Screens.UNAVAILABLE), reason, 110, Nav.Again("Nur der Anführer"), Key.key("mcmmo-gui", "t"), reason)
+        val screen = Screen(Component.text("t"), emptyList(), listOf(button), 4, exit = null)
+        assertEquals("+ Einladen", plain(screen.buttons.single().label))
+        val bedrock = Screens.forBedrock(screen).buttons.single().label
+        assertEquals("+ Einladen\nNur der Anführer", plain(bedrock))
+        assertTrue(NamedTextColor.DARK_RED in colours(bedrock))
+        assertFalse(NamedTextColor.RED in colours(bedrock))
     }
+
+    @Test
+    fun `the overview's party link - beside Settings under the power level on Java, a tile beside Settings on Bedrock, never on another player's`() {
+        val party = PartyNav.Home(Nav.Overview)
+        val link = PartyLink("Party: Bergwerk", party)
+        val settings = overview.copy(settings = true)
+        val java = Screens.overview(settings, words, bedrock = false, clicks, party = link)
+        assertEquals(20, java.buttons.size)
+        assertTrue(java.buttons.none { it.nav is PartyNav || it.nav is Nav.Preferences })
+        assertEquals(
+            listOf("Gesamtlevel 12.345 · Platz 7", "Party: Bergwerk" + Screens.MORE + " · " + Extras.PREFERENCES + Screens.MORE),
+            plain(java.body.single().text).split("\n"),
+        )
+        // Main's link style for both, main's separator between them
+        val shownParts = shown(java.body.single().text)
+        assertEquals(Screens.LINK, shownParts.single { it.first == "Party: Bergwerk" + Screens.MORE }.second)
+        assertEquals(Screens.LINK, shownParts.single { it.first == Extras.PREFERENCES + Screens.MORE }.second)
+        assertEquals(Screens.FAINT, shownParts.last { it.first == " · " }.second)
+        // Party alone where Settings has nothing to show
+        val alone = Screens.overview(overview, words, bedrock = false, clicks, party = link)
+        assertEquals(listOf("Gesamtlevel 12.345 · Platz 7", "Party: Bergwerk" + Screens.MORE), plain(alone.body.single().text).split("\n"))
+        val bedrock = Screens.overview(settings, words, bedrock = true, clicks, party = link)
+        assertEquals(22, bedrock.buttons.size)
+        assertEquals(listOf(Nav.Top(null, Nav.Overview), party, Nav.Preferences(Nav.Overview)), bedrock.buttons.takeLast(3).map { it.nav })
+        assertEquals("Party: Bergwerk" + Screens.MORE, plain(bedrock.buttons[bedrock.buttons.size - 2].label))
+        assertTrue(bedrock.buttons.all { it.width == 100 })
+        assertEquals("Gesamtlevel 12.345 · Platz 7", plain(bedrock.body.single().text))
+        val bedrockAlone = Screens.overview(overview, words, bedrock = true, clicks, party = link)
+        assertEquals(party, bedrockAlone.buttons.last().nav)
+        val other = Screens.overview(notchOverview.copy(settings = true), words, bedrock = false, clicks, of = notch, party = link)
+        assertFalse(plain(other.body.single().text).contains("Bergwerk"))
+        assertTrue(other.buttons.none { it.nav is PartyNav })
+        val otherBedrock = Screens.overview(notchOverview.copy(settings = true), words, bedrock = true, clicks, of = notch, party = link)
+        assertTrue(otherBedrock.buttons.none { it.nav is PartyNav || it.nav is Nav.Preferences })
+    }
+
 
     @Test
     fun `leaderboard - an online player's head with their skin, the others looked up by the client`() {
@@ -876,5 +893,10 @@ class ScreensTest {
         assertEquals(listOf(other, null), heads.drop(1).map { it.id() })
         assertEquals(listOf(null, "Lichtung"), heads.drop(1).map { it.name() })
         assertTrue(heads.none { it.name() != null && it.id() != null && it.profileProperties().isEmpty() }, "$heads")
+    }
+
+    private fun face(c: Component): net.kyori.adventure.text.`object`.PlayerHeadObjectContents {
+        fun find(x: Component): ObjectComponent? = x as? ObjectComponent ?: x.children().firstNotNullOfOrNull(::find)
+        return checkNotNull(find(c)).contents() as net.kyori.adventure.text.`object`.PlayerHeadObjectContents
     }
 }

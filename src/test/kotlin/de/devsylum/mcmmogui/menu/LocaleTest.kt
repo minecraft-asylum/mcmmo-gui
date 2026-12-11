@@ -40,6 +40,12 @@ class LocaleTest {
 
         val germanWords: Words by lazy { Words.read { checkNotNull(get(it)) { it } } }
 
+        /** For McmmoText: LocaleLoader.getString on a German server, "!Key!" where mcMMO has none. */
+        val germanMcmmo: (String, Array<out Any>) -> String = { key, args ->
+            val line = get(key) ?: "!$key!"
+            java.text.MessageFormat(line.replace("'", "''"), java.util.Locale.US).format(args)
+        }
+
         val englishWords: Words by lazy { Words.read { checkNotNull(en.getProperty(it)?.let(::codes)) { it } } }
     }
 
@@ -167,32 +173,72 @@ class LocaleTest {
         }
     }
 
-    /**
-     * The frame's own words, from the plugin's locale files rather than the client's: « Back as narrow as a tile (it is
-     * one on Bedrock and on another player's overview), Done and Cancel at 150 px. The page words are links on Java and
-     * Bedrock buttons, neither measured, but they must be there.
-     */
+    /** PartySource.featureName reads these through McmmoText: German servers get German names. */
     @Test
-    fun `the frame's own words fit, in every bundled language`() {
-        val failures = mutableListOf<String>()
-        for (name in Texts.BUNDLED) {
-            val texts = Properties().apply {
-                checkNotNull(LocaleTest::class.java.getResourceAsStream("/locales/locale_$name.properties")) { name }.reader(Charsets.UTF_8).use { load(it) }
-            }
-            fun word(key: String): String = checkNotNull(texts.getProperty(key)?.takeIf { it.isNotBlank() }) { "$name $key" }
-            fun check(label: String, width: Int) {
-                if (!LabelWidth.fits(LabelWidth.of(label), width)) failures += "$name: \"$label\" ${LabelWidth.of(label)} px > ${width - 4}"
-            }
-            check("« " + word("menu.back"), Screens.OVERVIEW_BUTTON_WIDTH)
-            for (key in listOf("menu.done", "menu.cancel")) check(word(key), Screens.BUTTON_WIDTH)
-            for (key in listOf("menu.page.previous", "menu.page.next")) word(key)
-        }
-        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
+    fun `mcMMO's German locale names the party features`() {
+        fun name(key: String) = Legacy.strip(get("Party.Feature.$key")!!).trim()
+        kotlin.test.assertEquals(
+            listOf("Gruppenchat", "Gruppenteleport", "Bündnisse", "Erfahrungsteilung"),
+            listOf("Chat", "Teleport", "Alliance", "XpShare").map(::name),
+        )
     }
 
     @Test
     fun `mcMMO's console refusal comes out clean`() {
         assertTrue(Legacy.strip(get("Commands.NoConsole")!!).trim() == "Dieser Befehl kann nicht aus der Konsole verwendet werden.")
+    }
+
+    /**
+     * Every party button label, at the width it gets, with the arrow, icon, count or example name it is shown with. A
+     * screen's title doubles as its form's button and as the tile that leads there.
+     */
+    private val partyLabels: List<Triple<String, Int, (String) -> String>> = buildList {
+        fun add(key: String, width: Int, show: (String) -> String = { it }) = add(Triple(key, width, show))
+        val more = { s: String -> s + Screens.MORE }
+        for (key in listOf("party.chat.off", "party.chat.on", "party.accept", "party.decline", "party.later")) add(key, 110)
+        for (key in listOf("party.invite", "party.title.find", "party.teleport", "party.settings", "party.your-party")) add(key, 110, more)
+        // The overview's Party tile on Bedrock
+        add("party.link.none", Screens.OVERVIEW_BUTTON_WIDTH, more)
+        add("party.members.all", 110) { more(it.replace("{0}", "12")) }
+        // Buttons that lead to another screen, a text field's included: the arrow, no icon
+        for (key in listOf("party.create", "party.rename", "menu.title.skills", "party.access.password")) add(key, 150, more)
+        add("party.access.password", 150) { "✔ " + more(it) }
+        add("party.title.open", 150) { more("$it (12)") }
+        for (key in listOf(
+            "party.title.open", "party.join.short", "party.decline", "party.title.find", "party.title.password", "party.xp-share.on",
+            "party.xp-share.off", "party.leave",
+            "party.disband", "party.make-leader", "party.remove", "party.teleport", "party.end-alliance", "party.later", "party.your-party",
+        )) add(key, 150)
+        for (key in listOf("party.choose-leader", "party.alliance", "party.alliance.offer", "party.your-party")) add(key, 150, more)
+        for (key in listOf("party.access.invite-only", "party.access.anyone")) add(key, 150) { "✔ $it" }
+        // The frame's own words: « Back as narrow as a tile, Done and Cancel at 150 px. The page words are links on Java
+        // and Bedrock buttons, neither measured
+        add("menu.back", Screens.OVERVIEW_BUTTON_WIDTH) { "« $it" }
+        for (key in listOf("menu.done", "menu.cancel")) add(key, 150)
+    }
+
+    @Test
+    fun `every party button label fits its button, in every bundled language`() {
+        val failures = mutableListOf<String>()
+        for (name in Texts.BUNDLED) {
+            val texts = Properties().apply {
+                checkNotNull(LocaleTest::class.java.getResourceAsStream("/locales/locale_$name.properties")) { name }.reader(Charsets.UTF_8).use { load(it) }
+            }
+            fun check(label: String, width: Int) {
+                if (!LabelWidth.fits(LabelWidth.of(label), width)) failures += "$name: \"$label\" ${LabelWidth.of(label)} px > ${width - 4}"
+            }
+            for ((key, width, show) in partyLabels) check(show(checkNotNull(texts.getProperty(key)) { "$name $key" }), width)
+            for (access in listOf("invite-only", "anyone", "password")) {
+                check(texts.getProperty("party.who-can-join").replace("{0}", texts.getProperty("party.access.$access")) + Screens.MORE, 150)
+            }
+            // "Teleports to me: Ask me", in each of its three states
+            for (mode in listOf("off", "ask", "on")) {
+                check(texts.getProperty("party.ptp.label").replace("{0}", texts.getProperty("party.ptp.$mode")), 150)
+            }
+            // Joining from the confirmation, where the name doesn't make it too long; "Join" alone otherwise
+            check(texts.getProperty("party.join.short"), 150)
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
     /**
@@ -241,5 +287,23 @@ class LocaleTest {
             x.children().forEach(::walk)
         }
         walk(c)
+    }
+
+    @Test
+    fun `the frame's own words fit, in every bundled language`() {
+        val failures = mutableListOf<String>()
+        for (name in Texts.BUNDLED) {
+            val texts = Properties().apply {
+                checkNotNull(LocaleTest::class.java.getResourceAsStream("/locales/locale_$name.properties")) { name }.reader(Charsets.UTF_8).use { load(it) }
+            }
+            fun word(key: String): String = checkNotNull(texts.getProperty(key)?.takeIf { it.isNotBlank() }) { "$name $key" }
+            fun check(label: String, width: Int) {
+                if (!LabelWidth.fits(LabelWidth.of(label), width)) failures += "$name: \"$label\" ${LabelWidth.of(label)} px > ${width - 4}"
+            }
+            check("« " + word("menu.back"), Screens.OVERVIEW_BUTTON_WIDTH)
+            for (key in listOf("menu.done", "menu.cancel")) check(word(key), Screens.BUTTON_WIDTH)
+            for (key in listOf("menu.page.previous", "menu.page.next")) word(key)
+        }
+        assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 }

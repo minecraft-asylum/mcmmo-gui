@@ -112,4 +112,14 @@ class MenuCommandTest {
         assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Top(null, overview)), route("top", "salvage"))
         assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Preferences(overview)), route("settings"))
     }
+
+    @Test
+    fun `party opens the party screens only where they are on for the player, else it is no skill`() {
+        fun route(party: Boolean, vararg args: String) = MenuCommand.route(args.toList(), { skills[it.lowercase()] }, { skills[it.lowercase()] }, party)
+        assertEquals(open(de.devsylum.mcmmogui.menu.PartyNav.Home()), route(true, "party"))
+        assertEquals(open(de.devsylum.mcmmogui.menu.PartyNav.Home()), route(true, "PARTY"))
+        assertEquals(MenuCommand.Route.NotASkill, route(false, "party"))
+        // A player named Party is reached all the same
+        assertEquals(open(de.devsylum.mcmmogui.menu.Nav.Player("Party", overview)), route(true, "inspect", "Party"))
+    }
 }

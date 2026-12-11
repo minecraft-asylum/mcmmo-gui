@@ -453,6 +453,12 @@ object Nodes {
     const val INSPECT_HIDDEN = "mcmmo.commands.inspect.hidden"
     const val MCRANK_OTHERS = "mcmmo.commands.mcrank.others"
     const val MCRANK_FAR = "mcmmo.commands.mcrank.others.far"
+    /** /party; its subcommands are mcmmo.commands.party.<name> */
+    const val PARTY = "mcmmo.commands.party"
+    /** /ptp; its subcommands are mcmmo.commands.ptp.<name> */
+    const val PTP = "mcmmo.commands.ptp"
+    const val PARTY_CHAT = "mcmmo.chat.partychat"
+    const val PARTY_SIZE_BYPASS = "mcmmo.bypass.partylimit"
 
     /** PerksUtils.handleActivationPerks */
     val ENDURANCE = listOf("twelveseconds", "eightseconds", "fourseconds").map { "mcmmo.perks.activationtime.$it" }

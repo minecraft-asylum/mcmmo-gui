@@ -7,6 +7,9 @@ import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
 import net.md_5.bungee.api.chat.BaseComponent
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import net.md_5.bungee.api.dialog.ConfirmationDialog
 import net.md_5.bungee.api.dialog.Dialog
 import net.md_5.bungee.api.dialog.DialogBase
 import net.md_5.bungee.api.dialog.MultiActionDialog
@@ -14,6 +17,7 @@ import net.md_5.bungee.api.dialog.NoticeDialog
 import net.md_5.bungee.api.dialog.action.ActionButton
 import net.md_5.bungee.api.dialog.action.CustomClickAction
 import net.md_5.bungee.api.dialog.body.PlainMessageBody
+import net.md_5.bungee.api.dialog.input.TextInput
 import net.md_5.bungee.chat.ComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
@@ -55,12 +59,13 @@ class SpigotPlatform : Platform {
         return Skin(Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8)), null)
     }
 
-    override fun listenClicks(plugin: Plugin, onClick: (Player, Key) -> Unit) {
+    override fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {
             @EventHandler
             fun onClick(event: PlayerCustomClickEvent) {
                 val id = event.id
-                onClick(event.player, Key.key(id.namespace, id.key))
+                val data = event.data
+                onClick(event.player, Key.key(id.namespace, id.key)) { key -> Bungee.text(data, key) }
             }
         }, plugin)
     }
@@ -81,9 +86,22 @@ object Bungee {
             // See PaperPlatform
             .afterAction(if (screen.closeOnClick) DialogBase.AfterAction.CLOSE else DialogBase.AfterAction.NONE)
             .body(screen.body.map { PlainMessageBody(component(it.text), it.width) })
+            .inputs(screen.inputs.map { TextInput(it.key, it.width, component(it.label), true, it.initial.take(it.maxLength), it.maxLength) })
         val exit = screen.exit?.let(::button)
-        return if (screen.buttons.isEmpty()) NoticeDialog(base, requireNotNull(exit) { "a dialog without buttons needs its exit" })
-        else MultiActionDialog(base, screen.buttons.map(::button), screen.columns, exit)
+        return when {
+            screen.confirmation -> {
+                val (yes, no) = screen.buttons.map(::button).also { require(it.size == 2) { "a confirmation has two buttons" } }
+                ConfirmationDialog(base, yes, no)
+            }
+            screen.buttons.isEmpty() -> NoticeDialog(base, requireNotNull(exit) { "a dialog without buttons needs its exit" })
+            else -> MultiActionDialog(base, screen.buttons.map(::button), screen.columns, exit)
+        }
+    }
+
+    /** A text field's value in the click's payload, which Spigot hands over as JSON. */
+    fun text(data: JsonElement?, key: String): String? {
+        val field = (data as? JsonObject)?.get(key) ?: return null
+        return if (field.isJsonPrimitive) field.asString else null
     }
 
     private fun button(button: Button): ActionButton =

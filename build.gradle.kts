@@ -153,6 +153,8 @@ tasks.test {
         dirs.forEach { (name, files) -> systemProperty("linkage.classes.$name", files.asPath) }
         linkage.forEach { (name, files) -> systemProperty("linkage.api.$name", files.asPath) }
         systemProperty("linkage.mcmmo.compiled", libs.versions.mcmmo.get())
+        // McmmoTextTest: the mcMMO texts the menus use, in each linked mcMMO's own jar
+        systemProperty("mcmmo.jars", linkMcmmo.entries.joinToString(";") { (version, files) -> "$version=${files.single { it.name.startsWith("mcMMO-") }}" })
         providers.gradleProperty("mcmmoNewest").orNull?.let { systemProperty("linkage.mcmmo.newest", it) }
         systemProperty("linkage.gate.mcmmo$gateMcmmo", linkMcmmoGate.asPath)
     }
@@ -191,7 +193,7 @@ bukkit {
             description = "Opens mcMMO's menu: your skills, abilities, guides and leaderboards"
             aliases = listOf("mcgui", "skill")
             permission = "mcmmo-gui.command"
-            usage = "/<command> [skill|top [skill]|player]"
+            usage = "/<command> [skill|top [skill]|settings|inspect <player>|party]"
         }
     }
     permissions {
