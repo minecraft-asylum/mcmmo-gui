@@ -88,7 +88,8 @@ data class Input(val key: String, val label: Component, val initial: String, val
 
 /**
  * Bedrock players get no sprites or heads (Geyser's forms can't draw them), and buttons instead of clickable text.
- * The colours are chosen for Java's dark dialog. Geyser's form body is dark too, but its buttons are light:
+ * The colours are roles ([Palette]): config.yml's on Java, the defaults on Bedrock. The defaults are chosen for Java's
+ * dark dialog. Geyser's form body is dark too, but its buttons are light:
  * [forBedrock] adapts the button labels' colours, doubles every "%" so that Bedrock shows it, and lets the form
  * close on a tap.
  */
@@ -107,12 +108,19 @@ object Screens {
     const val BODY_WIDTH = 340
     const val INPUT_WIDTH = 200
 
-    val HIGHLIGHT: TextColor = NamedTextColor.GOLD
-    val LINK: TextColor = TextColor.color(0x8FD8F0)
-    val SOFT: TextColor = NamedTextColor.GRAY
-    val FAINT: TextColor = NamedTextColor.DARK_GRAY
-    val UNAVAILABLE: TextColor = NamedTextColor.GRAY
+    // The roles, in the colours of the palette the screen is built for (Palette.active): config.yml's on Java
+    val TEXT: TextColor get() = Palette.active.text
+    val HIGHLIGHT: TextColor get() = Palette.active.highlight
+    val LINK: TextColor get() = Palette.active.link
+    val SOFT: TextColor get() = Palette.active.soft
+    val FAINT: TextColor get() = Palette.active.faint
+    /** A greyed-out label: soft, with the reason in [UNAVAILABLE_HINT]. */
+    val UNAVAILABLE: TextColor get() = SOFT
+
+    // Fixed: what they state is the same on every server
     val UNAVAILABLE_HINT: TextColor = NamedTextColor.RED
+    /** Done, unlocked, more: the tick, a setting changed, a boost in effect. */
+    val DONE: TextColor = NamedTextColor.GREEN
 
     // In the server's language like every other label, not the client's (gui.back, gui.done, book.page_button.*): the
     // words are the client's own, taken into each locale file
@@ -230,12 +238,16 @@ object Screens {
         val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
         val name = Component.textOfChildren(text(shown, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
-        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, if (entry.enabled) Nav.Skill(entry.id, of) else Nav.Again(), clicks)
+        if (entry.enabled) return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, Nav.Skill(entry.id, of), clicks)
+        return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, Nav.Again(), clicks, notEnabled(words, of?.name))
     }
 
+    /** Why a skill is greyed out: for another player, that it isn't theirs. */
+    private fun notEnabled(words: Words, player: String?): Component = text(player?.let(::notEnabledFor) ?: words.noPermission, UNAVAILABLE_HINT)
+
     internal fun skillTooltip(entry: SkillEntry, words: Words, player: String? = null): Component {
-        val lines = mutableListOf<Component>(text(entry.name, NamedTextColor.WHITE, TextDecoration.BOLD))
-        if (!entry.enabled) return lines(lines + text(player?.let(::notEnabledFor) ?: words.noPermission, UNAVAILABLE_HINT))
+        val lines = mutableListOf<Component>(header(entry.name))
+        if (!entry.enabled) return lines(lines + notEnabled(words, player))
         lines += levelLines(entry, words)
         entry.boost?.let { lines += Extras.tooltipBoostLine(it) }
         entry.rank?.let { lines += text(place(it), SOFT) }
@@ -328,7 +340,7 @@ object Screens {
             // [named]: nothing is a secret (the party's features)
             val secret = !named && !ability.unlocked && !highlight && ability != firstLocked
             val line = if (ability.unlocked) {
-                val parts = mutableListOf<Component>(text("✔ ", NamedTextColor.GREEN), text(ability.name, if (highlight) HIGHLIGHT else null))
+                val parts = mutableListOf<Component>(text("✔ ", DONE), text(ability.name, if (highlight) HIGHLIGHT else null))
                 if (ability.maxRank > 1) parts += text(SEPARATOR + words.rank(ability.rank, ability.maxRank), SOFT)
                 ability.nextLevel?.let { parts += text(SEPARATOR + words.nextRank(it), if (highlight) HIGHLIGHT else SOFT) }
                 Component.textOfChildren(*parts.toTypedArray())
@@ -350,7 +362,7 @@ object Screens {
         .minByOrNull { it.second }?.first
 
     private fun abilityTooltip(ability: Ability, words: Words): Component {
-        val lines = mutableListOf<Component>(text(ability.name, NamedTextColor.WHITE, TextDecoration.BOLD))
+        val lines = mutableListOf<Component>(header(ability.name))
         if (ability.description.isNotBlank()) lines += text(ability.description)
         if (ability.maxRank > 1 && ability.unlocked) lines += text(words.rank(ability.rank, ability.maxRank), SOFT)
         if (!ability.unlocked) lines += text(words.levelRequirement(ability.unlockLevel), SOFT)
@@ -358,7 +370,7 @@ object Screens {
     }
 
     private fun hiddenTooltip(ability: Ability, words: Words, hidden: String): Component =
-        lines(listOf(text(hidden, NamedTextColor.WHITE, TextDecoration.BOLD), text(words.levelRequirement(ability.unlockLevel), SOFT)))
+        lines(listOf(header(hidden), text(words.levelRequirement(ability.unlockLevel), SOFT)))
 
     internal fun statLine(line: String): Component {
         val (label, value) = Legacy.labelValue(line)
@@ -439,7 +451,7 @@ object Screens {
 
     private fun tabLine(board: Board, tabs: List<Tab>, back: Nav, clicks: Clicks): Component {
         val parts = tabs.map { tab ->
-            if (tab.skillId == board.skillId) text(tab.label, NamedTextColor.WHITE, TextDecoration.UNDERLINED)
+            if (tab.skillId == board.skillId) text(tab.label, TEXT, TextDecoration.UNDERLINED)
             else link(text(tab.label, LINK), tabTarget(tab, board, back), clicks, tab.title)
         }
         return Component.join(JoinConfiguration.separator(text(SEPARATOR, FAINT)), parts)
@@ -447,7 +459,7 @@ object Screens {
 
     internal fun boardLines(board: Board, bedrock: Boolean, back: Nav = Nav.Overview, clicks: Clicks? = null): Component {
         if (board.rows.isEmpty() && board.self == null) {
-            return text(if (board.page > 1) nobodyOn(board.page) else NOBODY, SOFT)
+            return text(if (board.page > 1) nobodyOn(board.page) else NOBODY, TEXT)
         }
         val lines = board.rows.map { row(it, bedrock) }.toMutableList()
         board.self?.let {
@@ -470,7 +482,7 @@ object Screens {
             parts += head(row.name, row.uuid, row.skin)
             parts += text(" ")
         }
-        parts += text(row.name, color ?: NamedTextColor.WHITE)
+        parts += text(row.name, color ?: TEXT)
         parts += text(SEPARATOR + Format.number(row.value), SOFT)
         return Component.textOfChildren(*parts.toTypedArray())
     }
@@ -511,8 +523,9 @@ object Screens {
     internal fun button(label: Component, tooltip: Component?, width: Int, nav: Nav, clicks: Clicks, reason: Component? = null) =
         Button(label, tooltip, width, nav, clicks.key(nav), reason)
 
+    /** Greyed out, the reason in the tooltip and, on Bedrock, under the label ([Button.reason]). */
     private fun unavailable(label: String, reason: String, clicks: Clicks) =
-        button(text(label, UNAVAILABLE), text(reason, UNAVAILABLE_HINT), BUTTON_WIDTH, Nav.Again(), clicks)
+        text(reason, UNAVAILABLE_HINT).let { button(text(label, UNAVAILABLE), it, BUTTON_WIDTH, Nav.Again(), clicks, it) }
 
     internal fun iconLabel(label: String, icon: String, width: Int, noIcon: Boolean): Component {
         val sprite = if (noIcon) null else sprite(icon)
@@ -594,10 +607,10 @@ object Screens {
     }
 
     private val ON_LIGHT: Map<Int, TextColor> = mapOf(
-        NamedTextColor.GRAY to NamedTextColor.DARK_GRAY,
-        NamedTextColor.GOLD to NamedTextColor.DARK_PURPLE,
-        LINK to NamedTextColor.DARK_BLUE,
-        NamedTextColor.GREEN to NamedTextColor.DARK_GREEN,
+        Palette.DEFAULT.soft to NamedTextColor.DARK_GRAY,
+        Palette.DEFAULT.highlight to NamedTextColor.DARK_PURPLE,
+        Palette.DEFAULT.link to NamedTextColor.DARK_BLUE,
+        DONE to NamedTextColor.DARK_GREEN,
         NamedTextColor.RED to NamedTextColor.DARK_RED,
     ).mapKeys { it.key.value() }
 
@@ -608,7 +621,7 @@ object Screens {
         return c.color(color).children(c.children().map { onLight(it, text) })
     }
 
-    internal fun header(text: String): Component = text(text, NamedTextColor.WHITE, TextDecoration.BOLD)
+    internal fun header(text: String): Component = text(text, TEXT, TextDecoration.BOLD)
 
     internal fun lines(lines: List<Component>): Component = Component.join(JoinConfiguration.newlines(), lines)
 }

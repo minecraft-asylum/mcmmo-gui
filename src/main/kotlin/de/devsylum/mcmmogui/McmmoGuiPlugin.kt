@@ -4,6 +4,7 @@ import com.gmail.nossr50.locale.LocaleLoader
 import de.devsylum.mcmmogui.menu.KeptSettings
 import de.devsylum.mcmmogui.menu.McmmoExtras
 import de.devsylum.mcmmogui.menu.McmmoSource
+import de.devsylum.mcmmogui.menu.Palette
 import de.devsylum.mcmmogui.menu.Screens
 import de.devsylum.mcmmogui.menu.SkillMenu
 import de.devsylum.mcmmogui.platform.Features
@@ -51,6 +52,7 @@ class McmmoGuiPlugin : JavaPlugin() {
 
         Texts.current = loadTexts()
         Screens.features = Features.ofServer()
+        Palette.configured = Palette.of(Palette.KEYS.associateWith { config.getString("$COLORS.$it") }, logger::warning)
         val mcmmo = server.pluginManager.getPlugin("mcMMO")?.description?.version ?: "?"
         if (!McmmoVersion.supported(mcmmo)) {
             logger.warning("mcMMO $mcmmo is older than ${McmmoVersion.MINIMUM}, which mcMMO GUI needs; some screens may not open.")
@@ -132,6 +134,7 @@ class McmmoGuiPlugin : JavaPlugin() {
         const val AUTO = "auto"
         const val REDIRECT = "redirect-mcmmo-commands"
         const val ICONS = "icons"
+        const val COLORS = "colors"
         const val PARTY = "party"
         const val FIX_PARTY_SIZE = "fix-party-size-counting"
         const val UPDATES_CHECK = "updates.check"

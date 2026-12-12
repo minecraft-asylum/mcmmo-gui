@@ -856,6 +856,23 @@ class ScreensTest {
     }
 
     @Test
+    fun `the skill page's and the overview's greyed-out buttons give Bedrock their reason too`() {
+        val child = Screens.skill(SkillPage(skills[4].copy(child = true), abilities, "F", "S", emptyList(), null, 0), words, bedrock = true, clicks)
+        val board = Screens.forBedrock(child).buttons.single { plain(it.label).startsWith(Screens.LEADERBOARD) }
+        assertEquals(Screens.LEADERBOARD + Screens.MORE + "\n" + Screens.NO_BOARD, plain(board.label))
+        val tile = Screens.forBedrock(Screens.overview(overview.copy(skills = listOf(skills[0].copy(enabled = false))), words, bedrock = true, clicks))
+        assertTrue(plain(tile.buttons.first().label).endsWith("\n" + words.noPermission), plain(tile.buttons.first().label))
+        // Java: the tooltip, as before
+        assertNull(Screens.overview(overview, words, bedrock = false, clicks).buttons.first().reason)
+    }
+
+    @Test
+    fun `an empty leaderboard says so in the text colour, not as a side note`() {
+        val board = Boards.of("MINING", "t", emptyList(), "Ich", 0, null)
+        assertEquals(listOf(Screens.TEXT), colours(Screens.boardLines(board, bedrock = false)))
+    }
+
+    @Test
     fun `a greyed-out button's reason - in the tooltip on Java, a dark red second line on Bedrock`() {
         val reason = Component.text("Nur der Anführer", Screens.UNAVAILABLE_HINT)
         val button = Button(Component.text("+ Einladen", Screens.UNAVAILABLE), reason, 110, Nav.Again("Nur der Anführer"), Key.key("mcmmo-gui", "t"), reason)

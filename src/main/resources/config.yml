@@ -26,6 +26,21 @@ fix-party-size-counting: true
 # Item icons before the skill names. Bedrock players and Minecraft below 1.21.9 never get them.
 icons: true
 
+# The menus' text colours, by what they mark: a name (gold, aqua, dark_gray, …) or "#RRGGBB" in quotes. With a
+# resource pack that restyles the dialogs, match them to its background. Green (done) and red (why not, asks first)
+# stay, as do mcMMO's own colours. Bedrock players keep the defaults: Geyser's forms look the same everywhere.
+colors:
+  # Names, values, headings, and mcMMO's text where it has no colour of its own.
+  text: white
+  # The one thing on a screen to look at: the next upgrade, an XP event, the player you came from, an invitation.
+  highlight: gold
+  # Clickable text, your own leaderboard row, and the party actions beside its members.
+  link: "#8FD8F0"
+  # Labels, details and descriptions; greyed-out buttons and offline members.
+  soft: gray
+  # Separators between links, levels at 0, abilities further off.
+  faint: dark_gray
+
 updates:
   # Check for new versions and inform operators.
   check: true

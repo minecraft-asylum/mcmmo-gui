@@ -844,7 +844,7 @@ class PartyMenu(
 
     private fun Screen.withNotices(notices: List<Notice>): Screen {
         if (notices.isEmpty()) return this
-        val lines = notices.map { text(if (it.good) "✔ " + it.text else it.text, if (it.good) NamedTextColor.GREEN else Screens.UNAVAILABLE_HINT) }
+        val lines = notices.map { text(if (it.good) "✔ " + it.text else it.text, if (it.good) Screens.DONE else Screens.UNAVAILABLE_HINT) }
         return copy(body = listOf(Body(Screens.lines(lines), Screens.BODY_WIDTH)) + body)
     }
 }

@@ -392,7 +392,8 @@ class ExtrasTest {
         val en = Extras.rarityNames("Drop Rate: §7Common: §e{0} §aUncommon: §e{1}\n§9Rare: §e{2} §dEpic: §e{3} §6Legendary: §e{4} §bMythic: §e{5}")!!
         assertEquals(listOf("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"), en.map { it.first })
         assertEquals(
-            listOf(NamedTextColor.WHITE, NamedTextColor.GREEN, NamedTextColor.BLUE, NamedTextColor.LIGHT_PURPLE, NamedTextColor.GOLD, NamedTextColor.AQUA),
+            // Common: the text colour, as its grey would read as greyed out
+            listOf(null, NamedTextColor.GREEN, NamedTextColor.BLUE, NamedTextColor.LIGHT_PURPLE, NamedTextColor.GOLD, NamedTextColor.AQUA),
             en.map { it.second },
         )
         val de = Extras.rarityNames(LocaleTest.get("Fishing.SubSkill.TreasureHunter.Stat.Extra")!!)!!

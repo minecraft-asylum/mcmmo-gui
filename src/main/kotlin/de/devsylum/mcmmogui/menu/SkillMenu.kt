@@ -276,7 +276,9 @@ class SkillMenu(
         if (!player.isOnline) return
         val shown = gate.show(player.uniqueId)
         try {
-            val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else Screens.forJava(it) }
+            // Bedrock keeps the default colours (Palette); Java gets config.yml's, the text colour, then the title centred
+            val screen = if (isBedrock(player)) Palette.using(Palette.DEFAULT) { Screens.forBedrock(build { shown.add(it) }) }
+            else Palette.configured.let { palette -> Screens.forJava(palette.apply(Palette.using(palette) { build { shown.add(it) } })) }
             last[player.uniqueId] = nav
             platform.show(player, screen)
         } catch (e: RuntimeException) {
