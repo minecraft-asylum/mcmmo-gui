@@ -7,6 +7,7 @@ import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
+import org.bukkit.configuration.Configuration
 import java.util.Locale
 
 /**
@@ -102,13 +103,29 @@ data class Palette(
         val KEYS = listOf("text", "highlight", "link", "soft", "faint")
 
         /**
-         * The palette [values] name, by [KEYS]; a missing value keeps the default, one that names no colour too, and
-         * [warn] says so.
+         * config.yml's `colors` ([of]). A key missing from a `colors` section the file has counts as empty: it was most
+         * likely an unquoted "#RRGGBB", which YAML reads as a comment. Bukkit then writes the default back into the file.
+         */
+        fun read(config: Configuration, warn: (String) -> Unit): Palette {
+            val written = config.contains(SECTION, true)
+            val values = KEYS.associateWith { key ->
+                if (written && !config.contains("$SECTION.$key", true)) "" else config.getString("$SECTION.$key")
+            }
+            return of(values, warn)
+        }
+
+        private const val SECTION = "colors"
+
+        /**
+         * The palette [values] name, by [KEYS]; a missing value keeps the default. An empty one, or one that names no
+         * colour, keeps it too, and [warn] says so.
          */
         fun of(values: Map<String, String?>, warn: (String) -> Unit = {}): Palette {
             fun pick(key: String, default: TextColor): TextColor {
-                val value = values[key]?.trim()?.takeIf { it.isNotEmpty() } ?: return default
-                return parse(value) ?: default.also { warn("colors.$key: \"$value\" is no colour (a name such as gold or dark_aqua, or \"#RRGGBB\" in quotes); using ${name(it)}") }
+                val value = values[key]?.trim() ?: return default
+                val problem = if (value.isEmpty()) "has no value (a \"#RRGGBB\" needs quotes, or YAML reads it as a comment)"
+                else "\"$value\" is no colour (a name such as gold or dark_aqua, or \"#RRGGBB\" in quotes)"
+                return parse(value) ?: default.also { warn("colors.$key: $problem; using ${name(it)}") }
             }
             return Palette(
                 pick("text", DEFAULT.text), pick("highlight", DEFAULT.highlight), pick("link", DEFAULT.link),

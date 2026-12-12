@@ -9,6 +9,7 @@ import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.`object`.ObjectContents
+import org.bukkit.configuration.file.YamlConfiguration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -54,6 +55,24 @@ class PaletteTest {
     }
 
     @Test
+    fun `config file - an unquoted #RRGGBB, which YAML reads as a comment, is said, but an older file without colors is fine`() {
+        fun loaded(file: String) = YamlConfiguration().apply {
+            setDefaults(YamlConfiguration().apply { loadFromString(javaClass.classLoader.getResource("config.yml")!!.readText()) })
+            options().copyDefaults(true)
+            loadFromString(file)
+        }
+        val warnings = mutableListOf<String>()
+        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  faint: dark_gray\n"
+        val palette = Palette.read(loaded(file), warnings::add)
+        assertEquals(Palette.DEFAULT.copy(highlight = TextColor.color(0x9A2A1A), link = NamedTextColor.DARK_BLUE), palette)
+        assertTrue(warnings.single().startsWith("colors.text: ") && "needs quotes" in warnings.single(), warnings.toString())
+
+        warnings.clear()
+        assertEquals(Palette.DEFAULT, Palette.read(loaded("icons: true\n"), warnings::add))
+        assertEquals(emptyList(), warnings)
+    }
+
+    @Test
     fun `the config's defaults are today's colours`() {
         val config = javaClass.classLoader.getResourceAsStream("config.yml")!!.bufferedReader().readText()
         val values = Palette.KEYS.associateWith { key ->
@@ -78,6 +97,23 @@ class PaletteTest {
         } finally {
             Palette.configured = Palette.DEFAULT
         }
+    }
+
+    @Test
+    fun `a Java viewer gets the configured palette and its text colour, a Bedrock viewer the defaults`() {
+        val ability = listOf(Ability("Sprengbergbau", "TNT", rank = 2, maxRank = 8, unlockLevel = 100, nextLevel = 250))
+        val build = { Screen(text("Bergbau"), listOf(Body(Screens.abilityLines(ability, LocaleTest.germanWords).single(), 340)), emptyList(), 1, exit = null) }
+
+        val java = SkillMenu.styled(bedrock = false, parchment, build)
+        // the title behind the Java spacer (Screens.forJava), in the text colour
+        assertEquals(Screens.centredTitle(text("Bergbau", parchment.text)), java.title)
+        val javaColours = shown(java.body.single().text).map { it.second }
+        assertTrue(parchment.highlight in javaColours && NamedTextColor.GOLD !in javaColours, javaColours.toString())
+
+        val bedrock = SkillMenu.styled(bedrock = true, parchment, build)
+        assertNull(bedrock.title.color())
+        val bedrockColours = shown(bedrock.body.single().text).map { it.second }
+        assertTrue(NamedTextColor.GOLD in bedrockColours && parchment.highlight !in bedrockColours, bedrockColours.toString())
     }
 
     @Test
