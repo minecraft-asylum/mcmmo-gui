@@ -49,6 +49,7 @@ View your mcMMO skills at a glance, explore detailed statistics and progression,
 | `party` | `true` | The party screens. `false`: no party menu, and `/party` works as in mcMMO. |
 | `fix-party-size-counting` | `true` | Offline members count toward mcMMO's `Party.MaxSize`, also for `/party join` and `/party accept`, and a failed join keeps you in your old party. Applies with `party: false` too. `false`: as in mcMMO. |
 | `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
+| `colors.text`, `.highlight`, `.link`, `.soft`, `.spotlight`, `.numbers` | `white`, `gold`, `"#8FD8F0"`, `gray`, `gold`, `gray` | Text colours, by what they mark: plain text; the one thing to look at on a screen (next upgrade); clickable text; labels, details and separators; above highlight, the few things that should stand out from all else (XP event, an invitation waiting); the levels on the overview's skill tiles. A name or `"#RRGGBB"`, e.g. to match a resource pack that restyles the dialogs. Java only: Bedrock keeps the defaults. |
 | `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and informs operators on join. |
 | `updates.auto-update` | `false` | Downloads new releases automatically, installed at the next restart. |
 | `updates.auto-update-delay` | `3d` | How long a release must be out before it's downloaded automatically. |

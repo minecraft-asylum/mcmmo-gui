@@ -276,7 +276,7 @@ class SkillMenu(
         if (!player.isOnline) return
         val shown = gate.show(player.uniqueId)
         try {
-            val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else Screens.forJava(it) }
+            val screen = styled(isBedrock(player)) { build { shown.add(it) } }
             last[player.uniqueId] = nav
             platform.show(player, screen)
         } catch (e: RuntimeException) {
@@ -372,6 +372,11 @@ class SkillMenu(
             if (message == typed(action)) "mcmmo:" + action.command else message.removePrefix("/")
 
         fun isBedrock(player: Player): Boolean = Bedrock.isBedrock(player.uniqueId)
+
+        /** [build] for its viewer: Java in [palette], the text colour, then the title centred ([Screens.forJava]); Bedrock in the defaults ([Palette]). */
+        internal fun styled(bedrock: Boolean, palette: Palette = Palette.configured, build: () -> Screen): Screen =
+            if (bedrock) Palette.using(Palette.DEFAULT) { Screens.forBedrock(build()) }
+            else Screens.forJava(palette.apply(Palette.using(palette, build)))
 
         /** Null, and logged, when mcMMO's database didn't answer or this mcMMO's API differs from the one compiled against. */
         internal fun <T> attempt(logger: Logger, what: String, read: () -> T): T? = try {

@@ -120,6 +120,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `numbers - the overview's tile levels only, level 0 and greyed-out tiles soft, the power level and place not`() {
+        val aqua = NamedTextColor.AQUA
+        val zero = skills[0].copy(level = 0)
+        val off = skills[1].copy(enabled = false)
+        val screen = Palette.using(Palette(numbers = aqua)) {
+            Screens.overview(overview.copy(skills = listOf(skills[4], zero, off)), words, bedrock = false, clicks)
+        }
+        assertEquals(" 996" to aqua, shown(screen.buttons[0].label).last())
+        assertEquals(" 0" to Palette.DEFAULT.soft, shown(screen.buttons[1].label).last())
+        assertEquals(" 999" to Palette.DEFAULT.soft, shown(screen.buttons[2].label).last())
+        assertEquals(
+            listOf("Gesamtlevel 12.345" to NamedTextColor.WHITE, " · " to NamedTextColor.GRAY, "Platz 7" to NamedTextColor.WHITE),
+            shown(screen.body.single().text),
+        )
+        // The overview only: the tile's tooltip keeps its colours
+        assertTrue(aqua !in colours(screen.buttons[0].tooltip!!))
+    }
+
+    @Test
     fun `overview - Settings is a link under the power level on Java, a tile after the leaderboard on Bedrock`() {
         val java = Screens.overview(overview.copy(settings = true), words, bedrock = false, clicks)
         assertEquals(20, java.buttons.size)
@@ -856,6 +875,23 @@ class ScreensTest {
     }
 
     @Test
+    fun `the skill page's and the overview's greyed-out buttons give Bedrock their reason too`() {
+        val child = Screens.skill(SkillPage(skills[4].copy(child = true), abilities, "F", "S", emptyList(), null, 0), words, bedrock = true, clicks)
+        val board = Screens.forBedrock(child).buttons.single { plain(it.label).startsWith(Screens.LEADERBOARD) }
+        assertEquals(Screens.LEADERBOARD + Screens.MORE + "\n" + Screens.NO_BOARD, plain(board.label))
+        val tile = Screens.forBedrock(Screens.overview(overview.copy(skills = listOf(skills[0].copy(enabled = false))), words, bedrock = true, clicks))
+        assertTrue(plain(tile.buttons.first().label).endsWith("\n" + words.noPermission), plain(tile.buttons.first().label))
+        // Java: the tooltip, as before
+        assertNull(Screens.overview(overview, words, bedrock = false, clicks).buttons.first().reason)
+    }
+
+    @Test
+    fun `an empty leaderboard says so in the text colour, not as a side note`() {
+        val board = Boards.of("MINING", "t", emptyList(), "Ich", 0, null)
+        assertEquals(listOf(Screens.TEXT), colours(Screens.boardLines(board, bedrock = false)))
+    }
+
+    @Test
     fun `a greyed-out button's reason - in the tooltip on Java, a dark red second line on Bedrock`() {
         val reason = Component.text("Nur der Anführer", Screens.UNAVAILABLE_HINT)
         val button = Button(Component.text("+ Einladen", Screens.UNAVAILABLE), reason, 110, Nav.Again("Nur der Anführer"), Key.key("mcmmo-gui", "t"), reason)
@@ -883,7 +919,7 @@ class ScreensTest {
         val shownParts = shown(java.body.single().text)
         assertEquals(Screens.LINK, shownParts.single { it.first == "Party: Bergwerk" + Screens.MORE }.second)
         assertEquals(Screens.LINK, shownParts.single { it.first == Extras.PREFERENCES + Screens.MORE }.second)
-        assertEquals(Screens.FAINT, shownParts.last { it.first == " · " }.second)
+        assertEquals(Screens.SOFT, shownParts.last { it.first == " · " }.second)
         // Party alone where Settings has nothing to show
         val alone = Screens.overview(overview, words, bedrock = false, clicks, party = link)
         assertEquals(listOf("Gesamtlevel 12.345 · Platz 7", "Party: Bergwerk" + Screens.MORE), plain(alone.body.single().text).split("\n"))

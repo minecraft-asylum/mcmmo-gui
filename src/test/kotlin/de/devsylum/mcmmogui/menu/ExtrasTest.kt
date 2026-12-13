@@ -392,7 +392,8 @@ class ExtrasTest {
         val en = Extras.rarityNames("Drop Rate: §7Common: §e{0} §aUncommon: §e{1}\n§9Rare: §e{2} §dEpic: §e{3} §6Legendary: §e{4} §bMythic: §e{5}")!!
         assertEquals(listOf("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"), en.map { it.first })
         assertEquals(
-            listOf(NamedTextColor.WHITE, NamedTextColor.GREEN, NamedTextColor.BLUE, NamedTextColor.LIGHT_PURPLE, NamedTextColor.GOLD, NamedTextColor.AQUA),
+            // Common: the text colour, as its grey would read as greyed out
+            listOf(null, NamedTextColor.GREEN, NamedTextColor.BLUE, NamedTextColor.LIGHT_PURPLE, NamedTextColor.GOLD, NamedTextColor.AQUA),
             en.map { it.second },
         )
         val de = Extras.rarityNames(LocaleTest.get("Fishing.SubSkill.TreasureHunter.Stat.Extra")!!)!!
@@ -643,6 +644,33 @@ class ExtrasTest {
         assertTrue(plain(Screens.skillTooltip(entry, words)).contains("XP jetzt ×4,5"))
         val perk = Screens.skill(page.copy(skill = mining.copy(boost = SkillBoost(null, 1.5, 1.5))), words, false, clicks)
         assertEquals("Deine XP: ×1,5", plain(perk.body[0].text).split("\n")[2])
+    }
+
+    @Test
+    fun `spotlight - the XP event in it wherever it shows, gold unless set, a quiet rate and one below normal not`() {
+        val teal = Palette(highlight = TextColor.color(0x54D6C8))
+        val event = boosts(event = names.associateWith { 2.0 })
+        val announced = SkillBoost(event = 2.0, perk = null, total = 2.0)
+        val quiet = announced.copy(announced = false)
+        val below = SkillBoost(event = 0.5, perk = null, total = 0.5, belowNormal = true)
+        val overview = { b: Boosts -> Screens.overview(Overview(100, null, skills, boosts = b), words, bedrock = false, clicks).body.single().text.children().first() }
+        val page = { b: SkillBoost -> Screens.skill(SkillPage(mining.copy(boost = b), emptyList(), "F", "S", emptyList(), null, 3), words, false, clicks).body[0].text }
+        Palette.using(teal) {
+            assertTrue(NamedTextColor.GOLD in colours(overview(event)) && teal.highlight !in colours(overview(event)))
+            assertEquals(listOf<TextColor>(NamedTextColor.GOLD), colours(Extras.skillBoostLine(announced)))
+            assertTrue(NamedTextColor.GOLD in colours(page(announced)))
+            assertEquals(listOf<TextColor>(NamedTextColor.GOLD), colours(Extras.tooltipBoostLine(announced)))
+            assertEquals(listOf(Extras.DONE), colours(Extras.skillBoostLine(quiet)))
+            assertEquals(listOf(Screens.TEXT), colours(Extras.tooltipBoostLine(below)))
+            assertFalse(NamedTextColor.GOLD in colours(Extras.boostText(event.copy(announced = false))!!))
+        }
+        // A spotlight set: all three in it
+        val purple = NamedTextColor.LIGHT_PURPLE
+        Palette.using(teal.copy(spotlight = purple)) {
+            assertTrue(purple in colours(overview(event)) && NamedTextColor.GOLD !in colours(overview(event)))
+            assertEquals(listOf<TextColor>(purple), colours(Extras.skillBoostLine(announced)))
+            assertEquals(listOf<TextColor>(purple), colours(Extras.tooltipBoostLine(announced)))
+        }
     }
 
     @Test

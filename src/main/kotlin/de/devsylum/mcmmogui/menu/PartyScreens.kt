@@ -38,10 +38,11 @@ object PartyScreens {
     private const val BODY = Screens.BODY_WIDTH
     private const val MORE = Screens.MORE
     private const val SEP = Screens.SEPARATOR
-    private val SOFT = Screens.SOFT
-    private val FAINT = Screens.FAINT
-    private val GOLD = Screens.HIGHLIGHT
-    private val LINK = Screens.LINK
+    // Read for each screen: the palette is the viewer's (Palette.active)
+    private val TEXT: TextColor get() = Screens.TEXT
+    private val SOFT: TextColor get() = Screens.SOFT
+    private val HIGHLIGHT: TextColor get() = Screens.HIGHLIGHT
+    private val LINK: TextColor get() = Screens.LINK
     private val RED = Screens.UNAVAILABLE_HINT
     /**
      * Red means a confirmation follows: every button that leads to one, and only those, and the confirmation's own
@@ -49,8 +50,7 @@ object PartyScreens {
      * while in one.
      */
     private val DANGER: TextColor = NamedTextColor.RED
-    private val GREEN: TextColor = NamedTextColor.GREEN
-    private val WHITE: TextColor = NamedTextColor.WHITE
+    private val DONE: TextColor = Screens.DONE
 
     /** The party screen's title is the one icon: buttons carry none. */
     private const val TITLE_ICON = "bell"
@@ -92,12 +92,12 @@ object PartyScreens {
     // ---- the pieces
 
     private fun noticeLines(notices: List<Notice>): List<Component> = notices.map { n ->
-        val line = text(if (n.good) "✔ " + n.text else n.text, if (n.good) GREEN else RED)
+        val line = text(if (n.good) "✔ " + n.text else n.text, if (n.good) DONE else RED)
         if (n.more == null) line else Component.textOfChildren(line, text(" " + n.more, SOFT))
     }
 
     private fun tip(title: String, vararg lines: Component?): Component =
-        Screens.lines(listOf(text(title, WHITE, TextDecoration.BOLD)) + lines.filterNotNull())
+        Screens.lines(listOf(text(title, TEXT, TextDecoration.BOLD)) + lines.filterNotNull())
 
     private fun soft(s: String) = text(s, SOFT)
 
@@ -106,9 +106,9 @@ object PartyScreens {
     /** [template] with [name] in bold where [MARK] stands: the word order is the language's. */
     private fun emphasised(template: String, name: String): Component {
         val at = template.indexOf(MARK)
-        if (at < 0) return text(template, WHITE)
+        if (at < 0) return text(template, TEXT)
         return Component.textOfChildren(
-            text(template.substring(0, at), WHITE), text(name, WHITE, TextDecoration.BOLD), text(template.substring(at + MARK.length), WHITE),
+            text(template.substring(0, at), TEXT), text(name, TEXT, TextDecoration.BOLD), text(template.substring(at + MARK.length), TEXT),
         )
     }
 
@@ -155,7 +155,7 @@ object PartyScreens {
         val here = soft(Screens.page(page))
         if (bedrock) return here to targets.map { (label, n) -> Screens.button(label, null, width, nav(n), clicks) }
         val links = targets.map { (label, n) -> Screens.link(label.color(LINK), nav(n), clicks) }
-        return Component.join(JoinConfiguration.separator(text(SEP, FAINT)), listOf(here) + links) to emptyList()
+        return Component.join(JoinConfiguration.separator(text(SEP, SOFT)), listOf(here) + links) to emptyList()
     }
 
     private fun pages(count: Int, size: Int) = maxOf(1, (count + size - 1) / size)
@@ -184,12 +184,13 @@ object PartyScreens {
     private fun pendingLabel(kind: PendingKind, party: String) =
         t(if (kind == PendingKind.ALLIANCE) "pending.alliance" else "pending.invitation", party) + MORE
 
-    /** Java: gold links in the body. Bedrock: the first buttons. */
+    /** Java: links in the body, in spotlight: it waits on the viewer. Bedrock: the first buttons. */
     private fun pendingLinks(pending: List<Pair<PendingKind, String>>, here: Nav?, bedrock: Boolean, clicks: Clicks, width: Int): Pair<List<Component>, List<Button>> {
         val back = (here as? PartyNav.Home)?.back
         val navs = pending.map { (kind, party) -> pendingLabel(kind, party) to PartyNav.Pending(kind, back) }
-        if (bedrock) return emptyList<Component>() to navs.map { (label, nav) -> Screens.button(text(label, GOLD), null, width, nav, clicks) }
-        return navs.map { (label, nav) -> Screens.link(text(label, GOLD, TextDecoration.UNDERLINED), nav, clicks) } to emptyList()
+        val color = Screens.SPOTLIGHT
+        if (bedrock) return emptyList<Component>() to navs.map { (label, nav) -> Screens.button(text(label, color), null, width, nav, clicks) }
+        return navs.map { (label, nav) -> Screens.link(text(label, color, TextDecoration.UNDERLINED), nav, clicks) } to emptyList()
     }
 
     private fun accessName(access: Access) = t(
@@ -274,7 +275,7 @@ object PartyScreens {
 
         val buttons = pendingButtons.toMutableList()
         view.invite?.let { avail ->
-            val color = if (view.inviteHighlight) GOLD else LINK
+            val color = if (view.inviteHighlight) HIGHLIGHT else LINK
             buttons += button(text(t("invite") + MORE, color), avail, PartyNav.Invite(1, null, here), GRID, clicks)
         }
         view.chat?.let { on ->
@@ -320,7 +321,7 @@ object PartyScreens {
     )
 
     private fun memberButton(m: PartyMember, autoKickDays: Int?, bedrock: Boolean, back: Nav, clicks: Clicks): Button {
-        val color = if (m.online || m.self) null else Screens.UNAVAILABLE
+        val color = if (m.online || m.self) null else SOFT
         val tags = listOfNotNull(if (m.leader) t("member.leader") else null, if (!m.online && !m.self) t("member.offline") else null)
         val label = playerLabel(m.name, m.uuid, m.skin, bedrock, color, tags)
         return Screens.button(label, tip(m.name, *memberLines(m, autoKickDays).toTypedArray()), GRID, PartyNav.Member(m.uuid, back), clicks)
@@ -360,7 +361,7 @@ object PartyScreens {
             ),
         )
         view.invitedBy?.let { lines += soft(t("invitation.by", it)) }
-        if (view.current != null) leavingLine(view.current, view.leaving)?.let { lines += text(it, WHITE) }
+        if (view.current != null) leavingLine(view.current, view.leaving)?.let { lines += text(it, TEXT) }
 
         val buttons = mutableListOf<Button>()
         val home = PartyNav.Home(self.back, pending = false)
@@ -368,7 +369,7 @@ object PartyScreens {
             val label = fitted(t("join", p.name), t("join.short"), WIDE)
             // In a party, accepting leaves it: red, and asked first with what it costs
             val (color, nav) = if (view.current != null) DANGER to PartyNav.Confirm(PartyAction.Accept(confirmed = true), self)
-            else GOLD to PartyNav.Act(PartyAction.Accept(), home)
+            else HIGHLIGHT to PartyNav.Act(PartyAction.Accept(), home)
             buttons += button(text(label, color), avail, nav, WIDE, clicks)
         }
         buttons += Screens.button(text(t("decline")), null, WIDE, PartyNav.Act(PartyAction.Decline, self), clicks)
@@ -395,11 +396,11 @@ object PartyScreens {
     fun offer(view: OfferView, self: PartyNav.Pending, bedrock: Boolean, clicks: Clicks): Screen {
         val p = view.from
         val lines = noticeLines(view.notices).toMutableList()
-        lines += Screens.lines(listOf(text(t("pending.alliance", p.name), WHITE), soft(about(p))))
+        lines += Screens.lines(listOf(text(t("pending.alliance", p.name), TEXT), soft(about(p))))
         lines += soft(t("alliance.text"))
         val home = PartyNav.Home(self.back, pending = false)
         val buttons = listOfNotNull(
-            view.accept?.let { button(text(t("accept"), GOLD), it, PartyNav.Act(PartyAction.AcceptAlliance, home), GRID, clicks) },
+            view.accept?.let { button(text(t("accept"), HIGHLIGHT), it, PartyNav.Act(PartyAction.AcceptAlliance, home), GRID, clicks) },
             Screens.button(text(t("decline")), null, GRID, PartyNav.Act(PartyAction.DeclineAlliance, self), clicks),
             later(self.back, true, clicks, GRID),
         )
@@ -408,11 +409,11 @@ object PartyScreens {
 
     fun request(view: RequestView, self: PartyNav.Pending, bedrock: Boolean, clicks: Clicks): Screen {
         val lines = noticeLines(view.notices).toMutableList()
-        lines += text(t("request", view.from), WHITE)
+        lines += text(t("request", view.from), TEXT)
         lines += soft(t("request.expires", PartyRules.clock(view.expiresIn)))
         val home = PartyNav.Home(self.back, pending = false)
         val buttons = listOfNotNull(
-            view.accept?.let { button(text(t("accept"), GOLD), it, PartyNav.Act(PartyAction.AcceptTeleport, home), GRID, clicks) },
+            view.accept?.let { button(text(t("accept"), HIGHLIGHT), it, PartyNav.Act(PartyAction.AcceptTeleport, home), GRID, clicks) },
             Screens.button(text(t("decline")), null, GRID, PartyNav.Act(PartyAction.DeclineTeleport, home), clicks),
             later(self.back, true, clicks, GRID),
         )
@@ -479,7 +480,7 @@ object PartyScreens {
             }
             entryButton(e, nav, bedrock, clicks, open = true, color = if (current != null) DANGER else null)
         } + pageButtons
-        val lines = listOfNotNull(if (entries.isEmpty()) text(t("open.none"), WHITE) else null, pageLine)
+        val lines = listOfNotNull(if (entries.isEmpty()) text(t("open.none"), TEXT) else null, pageLine)
         return Screens.withBack(text(t("title.open")), body(lines), buttons, 2, self.back, clicks)
     }
 
@@ -491,7 +492,7 @@ object PartyScreens {
         val here = self.copy(page = page)
         val lines = noticeLines(view.notices).toMutableList()
         // What the screen has to say, so white: grey is for what is said beside something else
-        if (view.candidates.isEmpty()) lines += text(if (view.filter != null) t("find.none", view.filter) else t("invite.nobody"), WHITE)
+        if (view.candidates.isEmpty()) lines += text(if (view.filter != null) t("find.none", view.filter) else t("invite.nobody"), TEXT)
         val (pageLine, pageButtons) = paging(page, pages, bedrock, clicks, GRID) { self.copy(page = it) }
         pageLine?.let { lines += it }
         val find = Screens.button(text(t("title.find") + MORE, LINK), null, GRID, PartyNav.FindPlayer(null, view.filter ?: "", here), clicks)
@@ -499,7 +500,7 @@ object PartyScreens {
             val where = if (c.distance != null) t("member.distance", Format.number(c.distance)) else t("member.online")
             val tooltip = if (c.invited) tip(c.name, soft(t("tag.invited"))) else tip(c.name, text(where))
             val tags = if (c.invited) listOf(t("tag.invited")) else emptyList()
-            Screens.button(playerLabel(c.name, c.uuid, c.skin, bedrock, if (c.invited) Screens.UNAVAILABLE else null, tags), tooltip, GRID, PartyNav.Act(PartyAction.Invite(c.name), here), clicks)
+            Screens.button(playerLabel(c.name, c.uuid, c.skin, bedrock, if (c.invited) SOFT else null, tags), tooltip, GRID, PartyNav.Act(PartyAction.Invite(c.name), here), clicks)
         }
         val title = if (view.filter != null) t("title.invite") + SEP + view.filter else t("title.invite")
         return Screens.withBack(text(title), body(lines), listOf(find) + players + pageButtons, Screens.COLUMNS, self.back, clicks)
@@ -531,7 +532,7 @@ object PartyScreens {
         card.power?.let { status += soft(Screens.powerLevel(it)) }
         lines += Screens.lines(status)
         val buttons = mutableListOf<Button>()
-        card.teleport?.let { buttons += button(text(t("teleport"), WHITE), it, PartyNav.Act(PartyAction.Teleport(m.name), self), WIDE, clicks) }
+        card.teleport?.let { buttons += button(text(t("teleport"), TEXT), it, PartyNav.Act(PartyAction.Teleport(m.name), self), WIDE, clicks) }
         card.skills?.let { buttons += button(text(Screens.overviewTitle(null) + MORE), it, Nav.Player(m.name, self), WIDE, clicks) }
         card.makeLeader?.let { buttons += button(text(t("make-leader"), DANGER), it, PartyNav.Confirm(PartyAction.MakeLeader(m.uuid, m.name), self), WIDE, clicks) }
         card.remove?.let { buttons += button(text(t("remove"), DANGER), it, PartyNav.Confirm(PartyAction.Remove(m.uuid, m.name), self), WIDE, clicks) }
@@ -544,7 +545,7 @@ object PartyScreens {
         val pages = pages(online.size, TILE_PAGE)
         val page = self.page.coerceIn(1, pages)
         val (pageLine, pageButtons) = paging(page, pages, bedrock, clicks, GRID) { self.copy(page = it) }
-        val lines = listOfNotNull(if (online.isEmpty()) text(t("leader-pick.nobody"), WHITE) else null, pageLine)
+        val lines = listOfNotNull(if (online.isEmpty()) text(t("leader-pick.nobody"), TEXT) else null, pageLine)
         val buttons = slice(online, page, TILE_PAGE).map { m ->
             Screens.button(playerLabel(m.name, m.uuid, m.skin, bedrock), null, GRID, PartyNav.Act(PartyAction.MakeLeader(m.uuid, m.name), self.then), clicks)
         } + pageButtons
@@ -592,7 +593,7 @@ object PartyScreens {
 
     /** What the setting does as it stands, and where a click takes it: the tooltip on Java, the body on Bedrock. */
     private fun teleportsHelp(mode: TeleportMode, next: TeleportMode?): List<Component> = listOfNotNull(
-        text(t("ptp.about." + modeKey(mode)), WHITE),
+        text(t("ptp.about." + modeKey(mode)), TEXT),
         next?.let { soft(t("ptp.next", t("ptp.about." + modeKey(it)))) },
     )
 
@@ -601,7 +602,7 @@ object PartyScreens {
         val lines = noticeLines(view.notices).toMutableList()
         // The one consequence a name doesn't say: the party is listed, and every member may invite
         if (view.anyone != null || current == Access.ANYONE) {
-            lines += Component.textOfChildren(text(labelled(accessName(Access.ANYONE)), WHITE), soft(t("access.anyone.about")))
+            lines += Component.textOfChildren(text(labelled(accessName(Access.ANYONE)), TEXT), soft(t("access.anyone.about")))
         }
         val buttons = mutableListOf<Button>()
         fun option(access: Access, avail: Avail?, nav: Nav) {
@@ -610,7 +611,7 @@ object PartyScreens {
             // The chosen option shows the state; only the password one leads on, to a new password, with the permission
             val leadsOn = access == Access.PASSWORD && (!chosen || avail != null)
             val name = accessName(access) + if (leadsOn) MORE else ""
-            val shown = if (chosen) Component.textOfChildren(text("✔ ", GREEN), text(name)) else text(name)
+            val shown = if (chosen) Component.textOfChildren(text("✔ ", DONE), text(name)) else text(name)
             buttons += if (!leadsOn && chosen) Screens.button(shown, null, WIDE, self, clicks)
             else button(shown, avail ?: Avail.Ready, nav, WIDE, clicks)
         }
@@ -634,8 +635,8 @@ object PartyScreens {
         val lines = noticeLines(view.notices).toMutableList()
         lines += soft(t("alliance.text"))
         val ally = view.ally
-        lines += if (ally == null) text(t("alliance.none", view.party.name), WHITE)
-        else Screens.lines(listOf(text(t("alliance.with", view.party.name, ally.name), WHITE), soft(about(ally, level = false, online = true))))
+        lines += if (ally == null) text(t("alliance.none", view.party.name), TEXT)
+        else Screens.lines(listOf(text(t("alliance.with", view.party.name, ally.name), TEXT), soft(about(ally, level = false, online = true))))
         val buttons = mutableListOf<Button>()
         if (ally == null) view.offer?.let { buttons += button(text(t("alliance.offer") + MORE), it, PartyNav.AllyPick(1, self), WIDE, clicks) }
         else view.end?.let { buttons += button(text(t("end-alliance"), DANGER), it, PartyNav.Confirm(PartyAction.EndAlliance, self), WIDE, clicks) }
@@ -649,7 +650,7 @@ object PartyScreens {
         val buttons = slice(entries, page, WIDE_PAGE).map { e ->
             entryButton(e, PartyNav.Act(PartyAction.OfferAlliance(e.name), self.back), bedrock, clicks, open = false)
         } + pageButtons
-        val lines = listOfNotNull(if (entries.isEmpty()) text(t("alliance.offer.none"), WHITE) else null, pageLine)
+        val lines = listOfNotNull(if (entries.isEmpty()) text(t("alliance.offer.none"), TEXT) else null, pageLine)
         return Screens.withBack(text(t("alliance.offer")), body(lines), buttons, 2, self.back, clicks)
     }
 
@@ -688,10 +689,10 @@ object PartyScreens {
             PartyAction.Leave -> {
                 val title = t("title.leave", party.name)
                 val lines = listOfNotNull(
-                    text(title, WHITE),
+                    text(title, TEXT),
                     when (leaving) {
-                        is Leaving.Successor -> text(successor(leaving), WHITE)
-                        is Leaving.Deleted -> text(deleted(leaving), WHITE)
+                        is Leaving.Successor -> text(successor(leaving), TEXT)
+                        is Leaving.Deleted -> text(deleted(leaving), TEXT)
                         else -> null
                     },
                 )
@@ -701,28 +702,28 @@ object PartyScreens {
                 val target = joining ?: (action as? PartyAction.Join)?.party ?: ""
                 val title = t("title.join", target)
                 // What they lose: the own party, and what becomes of it
-                val lines = listOfNotNull(text(title, WHITE), leavingLine(party.name, leaving ?: Leaving.Nothing)?.let { text(it, WHITE) })
+                val lines = listOfNotNull(text(title, TEXT), leavingLine(party.name, leaving ?: Leaving.Nothing)?.let { text(it, TEXT) })
                 leaves(title, fitted(t("join", target), t("join.short"), WIDE), lines)
             }
             PartyAction.Disband -> {
                 // What matters before the click: the level is lost
                 val title = t("title.disband", party.name)
-                val lines = listOf(text(title, WHITE), text(deleted(Leaving.Deleted(party.name, party.level)), WHITE))
+                val lines = listOf(text(title, TEXT), text(deleted(Leaving.Deleted(party.name, party.level)), TEXT))
                 confirmation(title, lines, t("disband"), home)
             }
             is PartyAction.Remove -> {
                 val title = t("title.remove", action.name)
-                confirmation(title, listOf(text(title, WHITE)), t("remove"), home)
+                confirmation(title, listOf(text(title, TEXT)), t("remove"), home)
             }
             is PartyAction.MakeLeader -> {
                 // mcMMO only swaps the leader: the old one stays a member
                 val title = t("title.make-leader", action.name)
-                confirmation(title, listOf(text(title, WHITE), text(t("make-leader.about"), WHITE)), t("make-leader"), nav.back)
+                confirmation(title, listOf(text(title, TEXT), text(t("make-leader.about"), TEXT)), t("make-leader"), nav.back)
             }
             PartyAction.EndAlliance -> {
                 val ally = party.ally ?: ""
                 val title = t("title.end-alliance", ally)
-                confirmation(title, listOf(text(title, WHITE), text(t("end-alliance.about", party.name, ally), WHITE)), t("end-alliance"), nav.back)
+                confirmation(title, listOf(text(title, TEXT), text(t("end-alliance.about", party.name, ally), TEXT)), t("end-alliance"), nav.back)
             }
             else -> confirmation(t("link.none"), emptyList(), t("accept"), nav.back)
         }

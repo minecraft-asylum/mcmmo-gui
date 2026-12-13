@@ -29,7 +29,7 @@ object Extras {
 
     /** Leather armour's default dye: its sprite is grey, Minecraft tints it. */
     val LEATHER: TextColor = TextColor.color(0xA06540)
-    val DONE: TextColor = NamedTextColor.GREEN
+    val DONE: TextColor get() = Screens.DONE
 
     /**
      * Mob heads have no sprite: the client draws them as a model of the mob's head. A player-head object can show a
@@ -86,7 +86,7 @@ object Extras {
         var at = 0
         for (match in PLACEHOLDER.findAll(template)) {
             if (match.range.first > at) parts += text(template.substring(at, match.range.first), SOFT)
-            parts += text(values.getOrElse(match.groupValues[1].toInt()) { match.value }, NamedTextColor.WHITE)
+            parts += text(values.getOrElse(match.groupValues[1].toInt()) { match.value }, Screens.TEXT)
             at = match.range.last + 1
         }
         if (at < template.length) parts += text(template.substring(at), SOFT)
@@ -103,10 +103,10 @@ object Extras {
 
     /**
      * The rarities' names and colours from mcMMO's `Fishing.SubSkill.TreasureHunter.Stat.Extra` ("Drop Rate: §7Common:
-     * §e{0} §aUncommon: §e{1}…"), in [RARITIES]' order; Common in white, since its grey reads as greyed out. Null where
+     * §e{0} §aUncommon: §e{1}…"), in [RARITIES]' order; Common in the text colour, since its grey reads as greyed out. Null where
      * the template has another shape.
      */
-    fun rarityNames(template: String): List<Pair<String, TextColor>>? {
+    fun rarityNames(template: String): List<Pair<String, TextColor?>>? {
         val names = (0 until RARITIES.size).map { i ->
             val before = template.substringBefore("{$i}", "").ifEmpty { return null }
             val segment = before.substringAfterLast("{${i - 1}}")
@@ -120,8 +120,8 @@ object Extras {
     // A colour code, then the name and its colon, then the value's own code
     private val NAME = Regex("[§&]([0-9a-fA-F])([^§&{}\\n]+?):\\s*(?:[§&][0-9a-fk-orA-FK-OR]\\s*)*$")
 
-    fun rarityColour(index: Int, code: Char = RARITIES[index].second): TextColor =
-        if (index == 0) NamedTextColor.WHITE else CODES[code] ?: NamedTextColor.WHITE
+    /** Null: the text colour, Common's ([rarityNames]) and that of a code that names none. */
+    fun rarityColour(index: Int, code: Char = RARITIES[index].second): TextColor? = if (index == 0) null else CODES[code]
 
     private val CODES: Map<Char, TextColor> = mapOf(
         '0' to NamedTextColor.BLACK, '1' to NamedTextColor.DARK_BLUE, '2' to NamedTextColor.DARK_GREEN, '3' to NamedTextColor.DARK_AQUA,
@@ -154,16 +154,23 @@ object Extras {
         return parts.joinToString(SEPARATOR)
     }
 
-    /** Gold only for an announced event that raises XP. */
-    private fun gold(boosts: Boosts): Boolean = boosts.announced && boosts.rates.values.none { it < boosts.normal }
+    /** Spotlight only for an announced event that raises XP. */
+    private fun spotlit(boosts: Boosts): Boolean = boosts.announced && boosts.rates.values.none { it < boosts.normal }
+
+    /** "XP ×2 right now": green for a boost in effect, spotlight for an announced event, white for one below normal. */
+    private fun nowColor(boost: SkillBoost): TextColor = when {
+        boost.belowNormal -> Screens.TEXT
+        boost.announced -> Screens.SPOTLIGHT
+        else -> DONE
+    }
 
     private fun capitalized(s: String): String = s.replaceFirstChar { it.titlecase(Texts.current.locale) }
 
     private fun together(boosts: Boosts): Map<String, Double> = boosts.rates.keys.associateWith(boosts::together)
 
     /**
-     * Gold and "XP event" while mcMMO announced one (white for one below normal, which only mcMMO 2.2 allows); a rate
-     * changed without an event (`/xprate <rate> false`) in white and neutral words; soft for a perk alone.
+     * Spotlight and "XP event" while mcMMO announced one (white for one below normal, which only mcMMO 2.2 allows); a
+     * rate changed without an event (`/xprate <rate> false`) in white and neutral words; soft for a perk alone.
      */
     internal fun boostText(boosts: Boosts): Component? = when {
         boosts.event -> {
@@ -171,14 +178,14 @@ object Extras {
             val kind = if (boosts.announced) "event" else "rate"
             val line = if (boosts.xpPerk) t("menu.boosts.line.$kind-perk", event, rates(together(boosts), boosts.normal, short = true))
             else t("menu.boosts.line.$kind", event)
-            text(line, if (gold(boosts)) Screens.HIGHLIGHT else NamedTextColor.WHITE)
+            text(line, if (spotlit(boosts)) Screens.SPOTLIGHT else Screens.TEXT)
         }
         boosts.xpPerk -> text(t("menu.boosts.line.perk", rates(boosts.perks, 1.0, short = true)), SOFT)
         else -> null
     }
 
     /**
-     * Under the power level, not a link: the event in gold (white for a quiet rate change), or the player's own XP
+     * Under the power level, not a link: the event in spotlight (white for a quiet rate change), or the player's own XP
      * perk alone in soft. Its hover says since when the event runs (mcMMO 2.3+) and, where the rate is per skill,
      * which skills; Bedrock, without hover, gets the line alone.
      */
@@ -206,7 +213,7 @@ object Extras {
     private fun perSkill(values: Map<String, Double>, neutral: Double): List<Component> {
         if (values.values.distinct().size < 2) return emptyList()
         return values.filter { it.value != neutral }.entries.groupBy({ it.value }, { it.key }).entries.sortedByDescending { it.key }
-            .map { (rate, skills) -> Component.textOfChildren(text(Format.rate(rate) + " ", NamedTextColor.WHITE), text(skills.joinToString(", "), SOFT)) }
+            .map { (rate, skills) -> Component.textOfChildren(text(Format.rate(rate) + " ", Screens.TEXT), text(skills.joinToString(", "), SOFT)) }
     }
 
     /** "Running for 1 h 20 min"; "Just started" for less than a minute, which would read "0 min". */
@@ -216,7 +223,7 @@ object Extras {
     /** A skill page's line under the XP bar: what the skill gains right now, and from what. Not a link. */
     fun skillBoostLine(boost: SkillBoost): Component {
         if (boost.event == null) return text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
-        val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
+        val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), nowColor(boost))
         if (boost.perk == null) return now
         return Component.textOfChildren(
             now,
@@ -263,7 +270,7 @@ object Extras {
     /** The overview's skill tooltips: one line, without the parts. */
     fun tooltipBoostLine(boost: SkillBoost): Component =
         if (boost.event == null) text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
-        else text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) NamedTextColor.WHITE else DONE)
+        else text(t("menu.boosts.skill.now", Format.rate(boost.total)), nowColor(boost))
 
 
     /** Under Abilities, while abilities are off: mcMMO itself says nothing when a tool doesn't ready. */
@@ -322,7 +329,7 @@ object Extras {
         return Component.textOfChildren(
             *listOfNotNull(
                 text(template.substringBefore("{0}")),
-                text(Format.chance(chance), NamedTextColor.WHITE, TextDecoration.BOLD),
+                text(Format.chance(chance), Screens.TEXT, TextDecoration.BOLD),
                 text(template.substringAfter("{0}", "")),
                 about,
             ).toTypedArray(),
@@ -349,7 +356,7 @@ object Extras {
         val name = if (row.group != null) row.group
         else if (row.others.isEmpty()) row.name
         else Component.textOfChildren(row.name, text(" " + t("menu.treasures.more-blocks", Format.number(row.others.size))))
-        return name.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
+        return name.colorIfAbsent(row.color ?: Screens.TEXT)
     }
 
     /**
@@ -362,7 +369,7 @@ object Extras {
     internal fun fullName(row: TreasureRow): Component {
         if (row.group != null || row.others.isEmpty() || row.others.size > WRITTEN_OUT - 1) return rowName(row)
         val all = Component.join(net.kyori.adventure.text.JoinConfiguration.separator(text(", ")), listOf(row.name) + row.others)
-        return all.colorIfAbsent(row.color ?: NamedTextColor.WHITE)
+        return all.colorIfAbsent(row.color ?: Screens.TEXT)
     }
 
     /** Every block a row stands for, where it stands for several. */
@@ -378,7 +385,7 @@ object Extras {
         }
         return Component.textOfChildren(
             rowName(row),
-            text(" " + Format.chance(rate), NamedTextColor.WHITE),
+            text(" " + Format.chance(rate), Screens.TEXT),
             text(SEPARATOR, SOFT),
             phrase("menu.treasures.each", Format.oneIn(rate / row.items.size)),
         )
@@ -386,7 +393,7 @@ object Extras {
 
     private fun itemHover(kind: TreasureKind, row: TreasureRow, item: TreasureItem): Component = lines(
         listOfNotNull(
-            itemName(item).colorIfAbsent(NamedTextColor.WHITE).decorate(TextDecoration.BOLD),
+            itemName(item).colorIfAbsent(Screens.TEXT).decorate(TextDecoration.BOLD),
             if (row.rate != null) rowName(row) else item.chance?.let { chanceText(kind, it) },
         ),
     )
@@ -431,7 +438,7 @@ object Extras {
         val buttons = rows.map { (i, row) ->
             val name = if (bedrock) fullName(row).color(null) else rowName(row)
             val label = if (row.rate == null) name
-            else Component.textOfChildren(name, text(SEPARATOR + Format.chance(row.rate), if (bedrock) null else NamedTextColor.WHITE))
+            else Component.textOfChildren(name, text(SEPARATOR + Format.chance(row.rate), if (bedrock) null else Screens.TEXT))
             button(label, null, Screens.BUTTON_WIDTH, Nav.TreasureRow(self, i), clicks)
         }
         return Screens.withBack(title(page, words, false), listOf(head), buttons, 2, back, clicks)
@@ -458,7 +465,7 @@ object Extras {
 
     private fun switches(s: Switches, blastMining: String): List<Switch> = buildList {
         s.abilities?.let { on ->
-            val key = Component.keybind("key.use", NamedTextColor.WHITE)
+            val key = Component.keybind("key.use", Screens.TEXT)
             val trigger = if (s.sneakOnly) split(t("menu.preferences.sneak-and"), key) else key
             add(
                 Switch(
@@ -516,7 +523,7 @@ object Extras {
         val self = Nav.Preferences(back)
         val list = switches(switches, blastMining)
         val status = when {
-            feedback == null -> text(t("menu.preferences.note"), NamedTextColor.WHITE)
+            feedback == null -> text(t("menu.preferences.note"), Screens.TEXT)
             refused -> text(feedback, Screens.UNAVAILABLE_HINT)
             else -> text(feedback, DONE)
         }
@@ -530,7 +537,7 @@ object Extras {
         )
         val buttons = list.map { s ->
             val tooltip = lines(listOf(header(s.name), s.onText, text(s.offText, SOFT)))
-            button(text(t("menu.preferences.state", s.name, state(s.on)), NamedTextColor.WHITE), tooltip, Screens.BUTTON_WIDTH, Nav.Run(s.action, self), clicks)
+            button(text(t("menu.preferences.state", s.name, state(s.on)), Screens.TEXT), tooltip, Screens.BUTTON_WIDTH, Nav.Run(s.action, self), clicks)
         }
         return Screens.withBack(text(PREFERENCES), body, buttons, 2, back, clicks)
     }
