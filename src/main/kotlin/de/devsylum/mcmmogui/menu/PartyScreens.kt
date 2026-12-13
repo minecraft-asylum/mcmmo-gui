@@ -185,12 +185,13 @@ object PartyScreens {
     private fun pendingLabel(kind: PendingKind, party: String) =
         t(if (kind == PendingKind.ALLIANCE) "pending.alliance" else "pending.invitation", party) + MORE
 
-    /** Java: gold links in the body. Bedrock: the first buttons. */
+    /** Java: links in the body, in spotlight: it waits on the viewer. Bedrock: the first buttons. */
     private fun pendingLinks(pending: List<Pair<PendingKind, String>>, here: Nav?, bedrock: Boolean, clicks: Clicks, width: Int): Pair<List<Component>, List<Button>> {
         val back = (here as? PartyNav.Home)?.back
         val navs = pending.map { (kind, party) -> pendingLabel(kind, party) to PartyNav.Pending(kind, back) }
-        if (bedrock) return emptyList<Component>() to navs.map { (label, nav) -> Screens.button(text(label, HIGHLIGHT), null, width, nav, clicks) }
-        return navs.map { (label, nav) -> Screens.link(text(label, HIGHLIGHT, TextDecoration.UNDERLINED), nav, clicks) } to emptyList()
+        val color = Screens.SPOTLIGHT
+        if (bedrock) return emptyList<Component>() to navs.map { (label, nav) -> Screens.button(text(label, color), null, width, nav, clicks) }
+        return navs.map { (label, nav) -> Screens.link(text(label, color, TextDecoration.UNDERLINED), nav, clicks) } to emptyList()
     }
 
     private fun accessName(access: Access) = t(

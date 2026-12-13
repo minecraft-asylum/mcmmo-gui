@@ -114,6 +114,7 @@ object Screens {
     val LINK: TextColor get() = Palette.active.link
     val SOFT: TextColor get() = Palette.active.soft
     val FAINT: TextColor get() = Palette.active.faint
+    val SPOTLIGHT: TextColor get() = Palette.active.spotlight
     /** A greyed-out label: soft, with the reason in [UNAVAILABLE_HINT]. */
     val UNAVAILABLE: TextColor get() = SOFT
 

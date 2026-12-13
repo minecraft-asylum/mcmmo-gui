@@ -275,6 +275,16 @@ class PartyScreensTest {
         assertEquals(PartyNav.Pending(PendingKind.INVITATION, null), bedrock.buttons.first().nav)
     }
 
+    @Test
+    fun `an invitation waiting - in spotlight, gold unless set`() {
+        val view = noParty.copy(pending = listOf(PendingKind.INVITATION to "Bergwerk"))
+        val teal = Palette(highlight = TextColor.color(0x54D6C8))
+        fun shown(p: Palette) = Palette.using(p) { PartyScreens.noParty(view, byCommand, words, bedrock = false, clicks).body.flatMap { colours(it.text) } }
+        assertTrue(NamedTextColor.GOLD in shown(teal) && teal.highlight !in shown(teal), shown(teal).toString())
+        val purple = teal.copy(spotlight = NamedTextColor.LIGHT_PURPLE)
+        assertTrue(purple.spotlight in shown(purple) && NamedTextColor.GOLD !in shown(purple), shown(purple).toString())
+    }
+
     // ---- pending
 
     private val entry = PartyEntry("Bergwerk", "Funkenflug", 4, 5, 3, -1)

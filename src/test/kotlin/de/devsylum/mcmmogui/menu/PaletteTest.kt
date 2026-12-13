@@ -55,6 +55,16 @@ class PaletteTest {
     }
 
     @Test
+    fun `config - spotlight is gold unless set, also where highlight is set, and none is no colour`() {
+        assertEquals(NamedTextColor.GOLD, Palette.DEFAULT.spotlight)
+        assertEquals(NamedTextColor.GOLD, Palette.of(mapOf("highlight" to "#54D6C8")) { throw AssertionError(it) }.spotlight)
+        assertEquals(NamedTextColor.LIGHT_PURPLE, Palette.of(mapOf("spotlight" to "light_purple")).spotlight)
+        val warnings = mutableListOf<String>()
+        assertEquals(Palette.DEFAULT, Palette.of(mapOf("spotlight" to "none"), warnings::add))
+        assertTrue(warnings.single().startsWith("colors.spotlight: \"none\"") && warnings.single().endsWith("using gold"), warnings.single())
+    }
+
+    @Test
     fun `config file - an unquoted #RRGGBB, which YAML reads as a comment, is said, but an older file without colors is fine`() {
         fun loaded(file: String) = YamlConfiguration().apply {
             setDefaults(YamlConfiguration().apply { loadFromString(javaClass.classLoader.getResource("config.yml")!!.readText()) })
@@ -62,7 +72,7 @@ class PaletteTest {
             loadFromString(file)
         }
         val warnings = mutableListOf<String>()
-        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  faint: dark_gray\n"
+        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  faint: dark_gray\n  spotlight: gold\n"
         val palette = Palette.read(loaded(file), warnings::add)
         assertEquals(Palette.DEFAULT.copy(highlight = TextColor.color(0x9A2A1A), link = NamedTextColor.DARK_BLUE), palette)
         assertTrue(warnings.single().startsWith("colors.text: ") && "needs quotes" in warnings.single(), warnings.toString())

@@ -647,6 +647,33 @@ class ExtrasTest {
     }
 
     @Test
+    fun `spotlight - the XP event in it wherever it shows, gold unless set, a quiet rate and one below normal not`() {
+        val teal = Palette(highlight = TextColor.color(0x54D6C8))
+        val event = boosts(event = names.associateWith { 2.0 })
+        val announced = SkillBoost(event = 2.0, perk = null, total = 2.0)
+        val quiet = announced.copy(announced = false)
+        val below = SkillBoost(event = 0.5, perk = null, total = 0.5, belowNormal = true)
+        val overview = { b: Boosts -> Screens.overview(Overview(100, null, skills, boosts = b), words, bedrock = false, clicks).body.single().text.children().first() }
+        val page = { b: SkillBoost -> Screens.skill(SkillPage(mining.copy(boost = b), emptyList(), "F", "S", emptyList(), null, 3), words, false, clicks).body[0].text }
+        Palette.using(teal) {
+            assertTrue(NamedTextColor.GOLD in colours(overview(event)) && teal.highlight !in colours(overview(event)))
+            assertEquals(listOf<TextColor>(NamedTextColor.GOLD), colours(Extras.skillBoostLine(announced)))
+            assertTrue(NamedTextColor.GOLD in colours(page(announced)))
+            assertEquals(listOf<TextColor>(NamedTextColor.GOLD), colours(Extras.tooltipBoostLine(announced)))
+            assertEquals(listOf(Extras.DONE), colours(Extras.skillBoostLine(quiet)))
+            assertEquals(listOf(Screens.TEXT), colours(Extras.tooltipBoostLine(below)))
+            assertFalse(NamedTextColor.GOLD in colours(Extras.boostText(event.copy(announced = false))!!))
+        }
+        // A spotlight set: all three in it
+        val purple = NamedTextColor.LIGHT_PURPLE
+        Palette.using(teal.copy(spotlight = purple)) {
+            assertTrue(purple in colours(overview(event)) && NamedTextColor.GOLD !in colours(overview(event)))
+            assertEquals(listOf<TextColor>(purple), colours(Extras.skillBoostLine(announced)))
+            assertEquals(listOf<TextColor>(purple), colours(Extras.tooltipBoostLine(announced)))
+        }
+    }
+
+    @Test
     fun `a skill page - Luck where it covers the skill, Fast Recovery and Endurance under the cooldown`() {
         val b = boosts().copy(luck = listOf("Bergbau"), cooldown = 50, endurance = 4)
         val page = SkillPage(mining, emptyList(), "F", "S", emptyList(), "Super-Brecher ist bereit!", 3, boosts = b)

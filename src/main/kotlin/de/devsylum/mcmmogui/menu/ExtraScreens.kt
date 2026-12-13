@@ -154,16 +154,23 @@ object Extras {
         return parts.joinToString(SEPARATOR)
     }
 
-    /** Gold only for an announced event that raises XP. */
-    private fun gold(boosts: Boosts): Boolean = boosts.announced && boosts.rates.values.none { it < boosts.normal }
+    /** Spotlight only for an announced event that raises XP. */
+    private fun spotlit(boosts: Boosts): Boolean = boosts.announced && boosts.rates.values.none { it < boosts.normal }
+
+    /** "XP ×2 right now": green for a boost in effect, spotlight for an announced event, white for one below normal. */
+    private fun nowColor(boost: SkillBoost): TextColor = when {
+        boost.belowNormal -> Screens.TEXT
+        boost.announced -> Screens.SPOTLIGHT
+        else -> DONE
+    }
 
     private fun capitalized(s: String): String = s.replaceFirstChar { it.titlecase(Texts.current.locale) }
 
     private fun together(boosts: Boosts): Map<String, Double> = boosts.rates.keys.associateWith(boosts::together)
 
     /**
-     * Gold and "XP event" while mcMMO announced one (white for one below normal, which only mcMMO 2.2 allows); a rate
-     * changed without an event (`/xprate <rate> false`) in white and neutral words; soft for a perk alone.
+     * Spotlight and "XP event" while mcMMO announced one (white for one below normal, which only mcMMO 2.2 allows); a
+     * rate changed without an event (`/xprate <rate> false`) in white and neutral words; soft for a perk alone.
      */
     internal fun boostText(boosts: Boosts): Component? = when {
         boosts.event -> {
@@ -171,14 +178,14 @@ object Extras {
             val kind = if (boosts.announced) "event" else "rate"
             val line = if (boosts.xpPerk) t("menu.boosts.line.$kind-perk", event, rates(together(boosts), boosts.normal, short = true))
             else t("menu.boosts.line.$kind", event)
-            text(line, if (gold(boosts)) Screens.HIGHLIGHT else Screens.TEXT)
+            text(line, if (spotlit(boosts)) Screens.SPOTLIGHT else Screens.TEXT)
         }
         boosts.xpPerk -> text(t("menu.boosts.line.perk", rates(boosts.perks, 1.0, short = true)), SOFT)
         else -> null
     }
 
     /**
-     * Under the power level, not a link: the event in gold (white for a quiet rate change), or the player's own XP
+     * Under the power level, not a link: the event in spotlight (white for a quiet rate change), or the player's own XP
      * perk alone in soft. Its hover says since when the event runs (mcMMO 2.3+) and, where the rate is per skill,
      * which skills; Bedrock, without hover, gets the line alone.
      */
@@ -216,7 +223,7 @@ object Extras {
     /** A skill page's line under the XP bar: what the skill gains right now, and from what. Not a link. */
     fun skillBoostLine(boost: SkillBoost): Component {
         if (boost.event == null) return text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
-        val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) Screens.TEXT else DONE)
+        val now = text(t("menu.boosts.skill.now", Format.rate(boost.total)), nowColor(boost))
         if (boost.perk == null) return now
         return Component.textOfChildren(
             now,
@@ -263,7 +270,7 @@ object Extras {
     /** The overview's skill tooltips: one line, without the parts. */
     fun tooltipBoostLine(boost: SkillBoost): Component =
         if (boost.event == null) text(t("menu.boosts.line.perk", Format.rate(boost.perk ?: 1.0)), SOFT)
-        else text(t("menu.boosts.skill.now", Format.rate(boost.total)), if (boost.belowNormal) Screens.TEXT else DONE)
+        else text(t("menu.boosts.skill.now", Format.rate(boost.total)), nowColor(boost))
 
 
     /** Under Abilities, while abilities are off: mcMMO itself says nothing when a tool doesn't ready. */
