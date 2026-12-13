@@ -557,6 +557,27 @@ object Screens {
         closeOnClick = true,
     )
 
+    /**
+     * The Java client draws a warning button right of a server dialog's title and centres the two together, so the
+     * title alone sits left of the middle. [centredTitle] moves it back; Bedrock's form has no such button.
+     */
+    fun forJava(screen: Screen): Screen = screen.copy(title = centredTitle(screen.title))
+
+    /**
+     * [title] behind [TITLE_SPACER] px of the default font's spaces: a bold space advances 5 px (4 px and the bold
+     * offset, 26.3's EmptyGlyph), so six make the 30 px exactly. Plain text: no font, no resource pack. A pack that
+     * hides the warning button can't be seen from the server, so every Java title gets it: with such a pack the title
+     * is centred; without one it is centred too, the button 10 px to its right.
+     */
+    internal fun centredTitle(title: Component): Component =
+        Component.textOfChildren(text(" ".repeat(TITLE_SPACER / BOLD_SPACE)).decorate(TextDecoration.BOLD), title)
+
+    /** The warning button and the gap before it: the width the title is centred together with. */
+    internal const val TITLE_SPACER = 30
+
+    /** The default font's space, bold: 4 px and the bold offset. */
+    private const val BOLD_SPACE = 5
+
     /** A greyed-out button's reason as a second line: Geyser's form neither greys a button nor shows a tooltip. */
     private fun withReason(button: Button): Component =
         button.reason?.let { Component.textOfChildren(button.label, Component.newline(), it.color(UNAVAILABLE_HINT)) } ?: button.label
