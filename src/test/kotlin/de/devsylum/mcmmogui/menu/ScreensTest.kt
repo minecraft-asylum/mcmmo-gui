@@ -120,6 +120,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `numbers - the overview's tile levels only, level 0 and greyed-out tiles faint, the power level and place not`() {
+        val aqua = NamedTextColor.AQUA
+        val zero = skills[0].copy(level = 0)
+        val off = skills[1].copy(enabled = false)
+        val screen = Palette.using(Palette(numbers = aqua)) {
+            Screens.overview(overview.copy(skills = listOf(skills[4], zero, off)), words, bedrock = false, clicks)
+        }
+        assertEquals(" 996" to aqua, shown(screen.buttons[0].label).last())
+        assertEquals(" 0" to Palette.DEFAULT.faint, shown(screen.buttons[1].label).last())
+        assertEquals(" 999" to Palette.DEFAULT.faint, shown(screen.buttons[2].label).last())
+        assertEquals(
+            listOf("Gesamtlevel 12.345" to NamedTextColor.WHITE, " · " to NamedTextColor.GRAY, "Platz 7" to NamedTextColor.WHITE),
+            shown(screen.body.single().text),
+        )
+        // The overview only: the tile's tooltip keeps its colours
+        assertTrue(aqua !in colours(screen.buttons[0].tooltip!!))
+    }
+
+    @Test
     fun `overview - Settings is a link under the power level on Java, a tile after the leaderboard on Bedrock`() {
         val java = Screens.overview(overview.copy(settings = true), words, bedrock = false, clicks)
         assertEquals(20, java.buttons.size)

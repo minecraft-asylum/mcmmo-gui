@@ -115,6 +115,7 @@ object Screens {
     val SOFT: TextColor get() = Palette.active.soft
     val FAINT: TextColor get() = Palette.active.faint
     val SPOTLIGHT: TextColor get() = Palette.active.spotlight
+    val NUMBERS: TextColor get() = Palette.active.numbers
     /** A greyed-out label: soft, with the reason in [UNAVAILABLE_HINT]. */
     val UNAVAILABLE: TextColor get() = SOFT
 
@@ -236,7 +237,7 @@ object Screens {
         val sprite = if (noIcon) null else sprite(entry.icon)
         val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(shown + level), OVERVIEW_BUTTON_WIDTH)
         val nameColor = if (entry.enabled) null else UNAVAILABLE
-        val levelColor = if (!entry.enabled || entry.level == 0) FAINT else SOFT
+        val levelColor = if (!entry.enabled || entry.level == 0) FAINT else NUMBERS
         val name = Component.textOfChildren(text(shown, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
         if (entry.enabled) return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, Nav.Skill(entry.id, of), clicks)

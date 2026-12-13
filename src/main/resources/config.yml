@@ -43,6 +43,8 @@ colors:
   # Above highlight, for the few things that should stand out from all else: an XP event (the overview's line, a
   # skill page's "XP ×2 right now"), an invitation or alliance offer waiting for you.
   spotlight: gold
+  # The levels on the overview's skill tiles.
+  numbers: gray
 
 updates:
   # Check for new versions and inform operators.
