@@ -276,7 +276,7 @@ class SkillMenu(
         if (!player.isOnline) return
         val shown = gate.show(player.uniqueId)
         try {
-            val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else it }
+            val screen = build { shown.add(it) }.let { if (isBedrock(player)) Screens.forBedrock(it) else Screens.forJava(it) }
             last[player.uniqueId] = nav
             platform.show(player, screen)
         } catch (e: RuntimeException) {

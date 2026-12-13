@@ -10,6 +10,7 @@ import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.legacy.CharacterAndFormat
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import kotlin.test.Test
@@ -773,6 +774,32 @@ class ScreensTest {
             assertTrue(Screens.forBedrock(screen).closeOnClick)
         }
         assertTrue(everyScreen(bedrock = false).none { it.closeOnClick })
+    }
+
+    @Test
+    fun `on Java every title is behind 30 px of bold default-font spaces, the rest of the screen as built`() {
+        for (screen in everyScreen(bedrock = false)) {
+            val java = Screens.forJava(screen)
+            assertEquals(screen.copy(title = java.title), java)
+            val (spacer, title) = java.title.children()
+            assertEquals(screen.title, title)
+            spacer as TextComponent
+            assertEquals(" ".repeat(Screens.TITLE_SPACER / 5), spacer.content())
+            assertEquals(TextDecoration.State.TRUE, spacer.decoration(TextDecoration.BOLD))
+            // plain text in the default font: nothing a resource pack has to supply
+            assertNull(spacer.font())
+            assertTrue(spacer.children().isEmpty())
+            // the bold is the spacer's own: nothing on the parent the title would inherit
+            assertNull(java.title.color())
+            assertTrue(java.title.decorations().values.none { it == TextDecoration.State.TRUE })
+        }
+    }
+
+    @Test
+    fun `on Bedrock the title gets no spacer - the form has no warning button`() {
+        for (screen in everyScreen(bedrock = true)) {
+            assertEquals(Screens.percents(screen.title), Screens.forBedrock(screen).title)
+        }
     }
 
     @Test

@@ -122,7 +122,7 @@ class SelfCheck(
         }
         val features = step("party features") { partyFeatures() }
         if (features != null) for (bedrock in listOf(false, true)) {
-            for ((what, build) in partyScreens(features, words, bedrock, clicks)) screen("party: $what") { build().let { if (bedrock) Screens.forBedrock(it) else it } }
+            for ((what, build) in partyScreens(features, words, bedrock, clicks)) screen("party: $what") { build().let { if (bedrock) Screens.forBedrock(it) else Screens.forJava(it) } }
         }
         return finish(report)
     }
