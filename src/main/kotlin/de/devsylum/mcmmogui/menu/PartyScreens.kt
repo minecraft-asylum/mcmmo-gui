@@ -41,7 +41,6 @@ object PartyScreens {
     // Read for each screen: the palette is the viewer's (Palette.active)
     private val TEXT: TextColor get() = Screens.TEXT
     private val SOFT: TextColor get() = Screens.SOFT
-    private val FAINT: TextColor get() = Screens.FAINT
     private val HIGHLIGHT: TextColor get() = Screens.HIGHLIGHT
     private val LINK: TextColor get() = Screens.LINK
     private val RED = Screens.UNAVAILABLE_HINT
@@ -156,7 +155,7 @@ object PartyScreens {
         val here = soft(Screens.page(page))
         if (bedrock) return here to targets.map { (label, n) -> Screens.button(label, null, width, nav(n), clicks) }
         val links = targets.map { (label, n) -> Screens.link(label.color(LINK), nav(n), clicks) }
-        return Component.join(JoinConfiguration.separator(text(SEP, FAINT)), listOf(here) + links) to emptyList()
+        return Component.join(JoinConfiguration.separator(text(SEP, SOFT)), listOf(here) + links) to emptyList()
     }
 
     private fun pages(count: Int, size: Int) = maxOf(1, (count + size - 1) / size)

@@ -12,22 +12,21 @@ import java.util.Locale
 
 /**
  * The menus' text colours by what they mark, config.yml's `colors`. Every screen takes its colours from here, through
- * [Screens.TEXT], [Screens.HIGHLIGHT], [Screens.LINK], [Screens.SOFT], [Screens.FAINT], [Screens.SPOTLIGHT] and
+ * [Screens.TEXT], [Screens.HIGHLIGHT], [Screens.LINK], [Screens.SOFT], [Screens.SPOTLIGHT] and
  * [Screens.NUMBERS]:
  *
  * - [text]: names, values, headings, what a screen has to say, and whatever mcMMO's own text leaves uncoloured.
  * - [highlight]: the one thing on a screen to look at: the next upgrade, the player a leaderboard was opened for, an
  *   invitation to accept.
  * - [link]: clickable text, the viewer's own leaderboard row, and the actions among the party screens' player tiles.
- * - [soft]: what is said beside something else: labels, details, descriptions, ranks; greyed-out buttons and
- *   offline players.
- * - [faint]: separators between links, levels still at 0, the unlock levels of abilities further off.
+ * - [soft]: what is said beside something else: labels, details, descriptions, ranks; separators between links,
+ *   levels still at 0, the unlock levels of abilities further off; greyed-out buttons and offline players.
  * - [spotlight]: above highlight, for the very few things that should stand out from everything else, in a colour a
  *   palette can set apart from its highlight: an announced XP event (the overview's line, a skill page's and a skill
  *   tooltip's "XP ×2 right now") and an invitation or alliance offer waiting for the viewer on the party screen. Gold
  *   by default, like highlight's: a palette that changes highlight keeps its XP event gold unless it sets this too.
  * - [numbers]: the levels on the overview's skill tiles, nothing else. Soft by default, which they already were. A
- *   level at 0 and a greyed-out tile keep faint.
+ *   level at 0 and a greyed-out tile take soft.
  *
  * What a colour states stays fixed: green for done (the tick, the XP bar, a setting changed), red for why something
  * can't be done and for the buttons that ask first. So do the colours that are mcMMO's (rarities, its colour codes) and
@@ -41,7 +40,6 @@ data class Palette(
     val highlight: TextColor = NamedTextColor.GOLD,
     val link: TextColor = TextColor.color(0x8FD8F0),
     val soft: TextColor = NamedTextColor.GRAY,
-    val faint: TextColor = NamedTextColor.DARK_GRAY,
     val spotlight: TextColor = NamedTextColor.GOLD,
     val numbers: TextColor = NamedTextColor.GRAY,
 ) {
@@ -109,7 +107,7 @@ data class Palette(
             }
         }
 
-        val KEYS = listOf("text", "highlight", "link", "soft", "faint", "spotlight", "numbers")
+        val KEYS = listOf("text", "highlight", "link", "soft", "spotlight", "numbers")
 
         /**
          * config.yml's `colors` ([of]). A key missing from a `colors` section the file has counts as empty: it was most
@@ -138,7 +136,7 @@ data class Palette(
             }
             return Palette(
                 pick("text", DEFAULT.text), pick("highlight", DEFAULT.highlight), pick("link", DEFAULT.link),
-                pick("soft", DEFAULT.soft), pick("faint", DEFAULT.faint), pick("spotlight", DEFAULT.spotlight),
+                pick("soft", DEFAULT.soft), pick("spotlight", DEFAULT.spotlight),
                 pick("numbers", DEFAULT.numbers),
             )
         }

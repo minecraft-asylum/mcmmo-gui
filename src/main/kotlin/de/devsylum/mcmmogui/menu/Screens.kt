@@ -113,7 +113,6 @@ object Screens {
     val HIGHLIGHT: TextColor get() = Palette.active.highlight
     val LINK: TextColor get() = Palette.active.link
     val SOFT: TextColor get() = Palette.active.soft
-    val FAINT: TextColor get() = Palette.active.faint
     val SPOTLIGHT: TextColor get() = Palette.active.spotlight
     val NUMBERS: TextColor get() = Palette.active.numbers
     /** A greyed-out label: soft, with the reason in [UNAVAILABLE_HINT]. */
@@ -208,7 +207,7 @@ object Screens {
         val settingsNav = Nav.Preferences(Nav.Overview)
         val ways = listOfNotNull(partyLink?.let { it.label to it.nav }, if (settings) Extras.PREFERENCES to settingsNav else null)
         val links = if (bedrock) emptyList() else ways.map { (label, nav) -> link(text(label + MORE, LINK, TextDecoration.UNDERLINED), nav, clicks) }
-        val link = links.singleOrNull() ?: links.takeIf { it.isNotEmpty() }?.let { Component.join(JoinConfiguration.separator(text(SEPARATOR, FAINT)), it) }
+        val link = links.singleOrNull() ?: links.takeIf { it.isNotEmpty() }?.let { Component.join(JoinConfiguration.separator(text(SEPARATOR, SOFT)), it) }
         if (bedrock) buttons = buttons + ways.map { (label, nav) -> button(text(label + MORE), null, OVERVIEW_BUTTON_WIDTH, nav, clicks) }
         val body = listOf(Body(lines(listOfNotNull(boost, power, link)), BODY_WIDTH))
         if (of != null) return withBack(title, body, buttons, COLUMNS, of.back, clicks)
@@ -237,7 +236,7 @@ object Screens {
         val sprite = if (noIcon) null else sprite(entry.icon)
         val withIcon = sprite != null && LabelWidth.fits(LabelWidth.ICON + LabelWidth.of(shown + level), OVERVIEW_BUTTON_WIDTH)
         val nameColor = if (entry.enabled) null else UNAVAILABLE
-        val levelColor = if (!entry.enabled || entry.level == 0) FAINT else NUMBERS
+        val levelColor = if (!entry.enabled || entry.level == 0) SOFT else NUMBERS
         val name = Component.textOfChildren(text(shown, nameColor), text(level, levelColor))
         val label = if (withIcon) Component.textOfChildren(sprite, text(" "), name) else name
         if (entry.enabled) return button(label, skillTooltip(entry, words, of?.name), OVERVIEW_BUTTON_WIDTH, Nav.Skill(entry.id, of), clicks)
@@ -349,7 +348,7 @@ object Screens {
             } else {
                 Component.textOfChildren(
                     text(if (secret) hidden else ability.name, if (highlight) HIGHLIGHT else SOFT),
-                    text(SEPARATOR + words.levelRequirement(ability.unlockLevel), if (highlight) HIGHLIGHT else FAINT),
+                    text(SEPARATOR + words.levelRequirement(ability.unlockLevel), if (highlight) HIGHLIGHT else SOFT),
                 )
             }
             // Geyser's form shows no hover text: there the description goes under the line
@@ -419,7 +418,7 @@ object Screens {
         val pages = pages(board)
         if (!bedrock && pages.isNotEmpty()) {
             val links = pages.map { (label, n) -> link(label.color(LINK), pageNav(board, back, n), clicks) }
-            body += Body(Component.join(JoinConfiguration.separator(text(SEPARATOR, FAINT)), links), BODY_WIDTH)
+            body += Body(Component.join(JoinConfiguration.separator(text(SEPARATOR, SOFT)), links), BODY_WIDTH)
         }
         val buttons = if (!bedrock) emptyList() else {
             pages.map { (label, n) -> button(label, null, BUTTON_WIDTH, pageNav(board, back, n), clicks) } +
@@ -456,7 +455,7 @@ object Screens {
             if (tab.skillId == board.skillId) text(tab.label, TEXT, TextDecoration.UNDERLINED)
             else link(text(tab.label, LINK), tabTarget(tab, board, back), clicks, tab.title)
         }
-        return Component.join(JoinConfiguration.separator(text(SEPARATOR, FAINT)), parts)
+        return Component.join(JoinConfiguration.separator(text(SEPARATOR, SOFT)), parts)
     }
 
     internal fun boardLines(board: Board, bedrock: Boolean, back: Nav = Nav.Overview, clicks: Clicks? = null): Component {

@@ -120,7 +120,7 @@ class ScreensTest {
     }
 
     @Test
-    fun `numbers - the overview's tile levels only, level 0 and greyed-out tiles faint, the power level and place not`() {
+    fun `numbers - the overview's tile levels only, level 0 and greyed-out tiles soft, the power level and place not`() {
         val aqua = NamedTextColor.AQUA
         val zero = skills[0].copy(level = 0)
         val off = skills[1].copy(enabled = false)
@@ -128,8 +128,8 @@ class ScreensTest {
             Screens.overview(overview.copy(skills = listOf(skills[4], zero, off)), words, bedrock = false, clicks)
         }
         assertEquals(" 996" to aqua, shown(screen.buttons[0].label).last())
-        assertEquals(" 0" to Palette.DEFAULT.faint, shown(screen.buttons[1].label).last())
-        assertEquals(" 999" to Palette.DEFAULT.faint, shown(screen.buttons[2].label).last())
+        assertEquals(" 0" to Palette.DEFAULT.soft, shown(screen.buttons[1].label).last())
+        assertEquals(" 999" to Palette.DEFAULT.soft, shown(screen.buttons[2].label).last())
         assertEquals(
             listOf("Gesamtlevel 12.345" to NamedTextColor.WHITE, " · " to NamedTextColor.GRAY, "Platz 7" to NamedTextColor.WHITE),
             shown(screen.body.single().text),
@@ -919,7 +919,7 @@ class ScreensTest {
         val shownParts = shown(java.body.single().text)
         assertEquals(Screens.LINK, shownParts.single { it.first == "Party: Bergwerk" + Screens.MORE }.second)
         assertEquals(Screens.LINK, shownParts.single { it.first == Extras.PREFERENCES + Screens.MORE }.second)
-        assertEquals(Screens.FAINT, shownParts.last { it.first == " · " }.second)
+        assertEquals(Screens.SOFT, shownParts.last { it.first == " · " }.second)
         // Party alone where Settings has nothing to show
         val alone = Screens.overview(overview, words, bedrock = false, clicks, party = link)
         assertEquals(listOf("Gesamtlevel 12.345 · Platz 7", "Party: Bergwerk" + Screens.MORE), plain(alone.body.single().text).split("\n"))

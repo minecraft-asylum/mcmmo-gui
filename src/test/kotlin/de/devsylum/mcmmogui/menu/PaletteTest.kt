@@ -21,7 +21,7 @@ class PaletteTest {
     private val clicks = Clicks { Key.key("mcmmo-gui", "test") }
     private val parchment = Palette(
         text = TextColor.color(0x3B2A1A), highlight = TextColor.color(0x9A2A1A), link = NamedTextColor.DARK_BLUE,
-        soft = TextColor.color(0x6B5A48), faint = TextColor.color(0x9C8B78),
+        soft = TextColor.color(0x6B5A48),
     )
 
     /** Each piece of text with the colour it shows in: its own, else its parent's, else null (the client's). */
@@ -79,7 +79,7 @@ class PaletteTest {
             loadFromString(file)
         }
         val warnings = mutableListOf<String>()
-        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  faint: dark_gray\n  spotlight: gold\n  numbers: gray\n"
+        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  spotlight: gold\n  numbers: gray\n"
         val palette = Palette.read(loaded(file), warnings::add)
         assertEquals(Palette.DEFAULT.copy(highlight = TextColor.color(0x9A2A1A), link = NamedTextColor.DARK_BLUE), palette)
         assertTrue(warnings.single().startsWith("colors.text: ") && "needs quotes" in warnings.single(), warnings.toString())

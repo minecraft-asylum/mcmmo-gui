@@ -36,10 +36,9 @@ colors:
   highlight: gold
   # Clickable text, your own leaderboard row, and the party actions beside its members.
   link: "#8FD8F0"
-  # Labels, details and descriptions; greyed-out buttons and offline members.
+  # Labels, details and descriptions; separators, levels at 0, abilities further off; greyed-out buttons and offline
+  # members.
   soft: gray
-  # Separators between links, levels at 0, abilities further off.
-  faint: dark_gray
   # Above highlight, for the few things that should stand out from all else: an XP event (the overview's line, a
   # skill page's "XP ×2 right now"), an invitation or alliance offer waiting for you.
   spotlight: gold
