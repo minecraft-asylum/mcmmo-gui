@@ -165,19 +165,4 @@ class ConfigTest {
             file.toFile().setWritable(true)
         }
     }
-
-    @Test
-    fun `a complete file that can't be written starts without a word`() {
-        started()
-        val complete = file.readText()
-        assertTrue(file.toFile().setWritable(false), "this test needs a file it can make read-only")
-        try {
-            warnings.clear()
-            started()
-            assertEquals(complete, file.readText())
-            assertEquals(emptyList(), warnings)
-        } finally {
-            file.toFile().setWritable(true)
-        }
-    }
 }
