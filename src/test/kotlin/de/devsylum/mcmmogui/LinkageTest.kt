@@ -305,7 +305,7 @@ class LinkageTest {
     /** The newest mcMMO release, where the nightly run adds it (-PmcmmoNewest). */
     private fun newest(): List<String> = listOfNotNull(System.getProperty("linkage.mcmmo.newest"))
 
-    /** Every mcMMO release linked against, the gate's included: 2.2.040, 2.2.054, 2.3.000, 2.3.002 (and the newest). */
+    /** Every mcMMO release linked against, the gates' included: 2.2.040, 2.2.054, 2.3.000, 2.3.002, 2.3.003 (and the newest). */
     private fun releases(): Map<String, String> = (mcmmo() + gate()).toSortedMap()
 
     /** McmmoMembers' own properties of type Member: a member added without its place in ALL shows here. */
@@ -324,7 +324,7 @@ class LinkageTest {
     @Test
     fun `every member the plugin reaches by name is in each release that uses it, and missing where gated`() {
         val releases = releases()
-        assertEquals((listOf("2.2.040", "2.2.054", "2.3.000", "2.3.002") + newest()).toSortedSet().toList(), releases.keys.toList())
+        assertEquals((listOf("2.2.040", "2.2.054", "2.3.000", "2.3.002", "2.3.003") + newest()).toSortedSet().toList(), releases.keys.toList())
         assertEquals(declaredMembers(), McmmoMembers.ALL.toSet(), "McmmoMembers.ALL lists every member")
         assertEquals(McmmoMembers.ALL.size, McmmoMembers.ALL.toSet().size)
         for (member in McmmoMembers.ALL) {
@@ -346,9 +346,9 @@ class LinkageTest {
     /** The lookup itself: a name, return type, field type or kind that differs from the release's is not found. */
     @Test
     fun `the plugin's lookup finds nothing for a member that differs in any part`() {
-        val loader = loader(releases().getValue("2.3.002"))
+        val loader = loader(releases().getValue("2.3.003"))
         fun found(member: McmmoMembers.Member) = McmmoMembers.resolve(member, loader) != null
-        for (member in McmmoMembers.ALL.filter { it.expectedIn("2.3.002") }) {
+        for (member in McmmoMembers.ALL.filter { it.expectedIn("2.3.003") }) {
             assertTrue(found(member), "$member")
             assertFalse(found(member.copy(name = member.name + "X")), "renamed $member")
             assertFalse(found(member.copy(owner = member.owner + "X")), "moved $member")

@@ -446,7 +446,6 @@ class McmmoExtras(private val logger: Logger, private val mcmmoVersion: String, 
         private val multiplier = handle(McmmoMembers.SKILL_RATE)
         private val globalSet = handle(McmmoMembers.GLOBAL_RATE_SET)
         private val skillSet = handle(McmmoMembers.SKILL_RATE_SET)
-        // In no release yet (mcMMO's master after 2.3.002), so asked whatever the version
         private val xpPerk = handle(McmmoMembers.XP_PERK)
         val bars: McmmoMembers.BarSetting? = if (McmmoMembers.APPLY_BAR_SETTING.expectedIn(mcmmoVersion)) McmmoMembers.barSetting() else null
 

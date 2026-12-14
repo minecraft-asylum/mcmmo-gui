@@ -72,8 +72,8 @@ internal object McmmoMembers {
      */
     val LOCALE_GENERATION = Member(LOCALE_LOADER, "getLocaleGeneration", "()I", static = true, since = GATE)
 
-    /** PerksUtils.getXpPerkMultiplier: on mcMMO's master, in no release up to 2.3.002; asked whatever the version. */
-    val XP_PERK = Member("com/gmail/nossr50/util/skills/PerksUtils", "getXpPerkMultiplier", "($PLAYER$SKILL)D", static = true, since = null)
+    /** PerksUtils.getXpPerkMultiplier: public, from 2.3.003 (the multiplier handleXpPerks applies, without its debug lines). */
+    val XP_PERK = Member("com/gmail/nossr50/util/skills/PerksUtils", "getXpPerkMultiplier", "($PLAYER$SKILL)D", static = true, since = "2.3.003")
 
     // McmmoExtras: private fields mcMMO has no getter for, only read
     val DISABLED_BARS = Member(BAR_MANAGER, "disabledBars", "Ljava/util/HashSet;")
