@@ -1,67 +1,114 @@
 # Listing text (Modrinth, Hangar, SpigotMC)
 
-Kept in step with README.md.
+Keep in step with README.md.
 
 Title: **mcMMO GUI**
-Summary: In-game menus for mcMMO. Browse skills, abilities, guides, leaderboards and your party in a proper window instead of chat. Drop-in: uses mcMMO's own permissions and language. Paper and Spigot, Java and Bedrock Edition. Free and open-source.
+Summary: A comprehensive, customizable mcMMO GUI with native Minecraft menus for skills, progression, guides, leaderboards and parties. Free and open-source, for Java and Bedrock Edition.
 
 ---
 
-View your mcMMO skills at a glance, explore detailed statistics and progression, read guides in-game, and compare your rank to others.
-**mcMMO GUI** takes mcMMO's information from chat and puts it into Minecraft's own dialog screens. No resource pack, no client mod, and no chest GUIs.
+# mcMMO GUI
 
-![Overview of all mcMMO skills as a native Minecraft GUI](https://cdn.modrinth.com/data/cS7NoTsV/images/78469fdc9d018ca3229e71cbea3cbc1270f9c974.png)
+**The modern interface for mcMMO.**
 
-- **Your skills at a glance.** A quick overview of all your skills and their levels.
-- **Detailed information per skill.** Unlocked abilities, bonus effects, cooldowns, hardcore death penalties, and your next goals.
-- **Guides.** mcMMO's guide for each skill on one page, with a direct link to the mcMMO wiki for details.
-- **Leaderboards.** Leaderboards for every skill, showing how you rank compared to others.
-- **Parties.** Create, join and run your mcMMO party: invitations, open parties, teleports, party chat, XP sharing and alliances.
-- **A single command.** Remember just one command: `/skills`.
-- **mcMMO's commands.** Optionally re-routes mcMMO's commands for veterans who are used to them (e.g. `/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining`, …).
-- **mcMMO's content.** Skill and ability names, guides and stats come from mcMMO's locale, including custom overrides. Where mcMMO's guides are outdated or its texts untranslated, mcMMO GUI fills in corrected ones.
-- **14 languages.** Fully translated in 14, available in every language mcMMO supports, and automatically uses your server's mcMMO language. Texts can be customized in `plugins/mcMMO-GUI/locale_override.properties` ([all keys](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)). Skill names, descriptions and guides come from mcMMO and follow its locale overrides.
-- **Bedrock Edition support.** Players get the same screens as native forms (via Geyser).
-- **Free.** The plugin is completely free and open-source under GPLv3.
+mcMMO GUI brings the complete mcMMO player experience into Minecraft's native menu screens, covering everything from skill progression, statistics and in-game guides to leaderboards and party management.
 
-![Detailed information about the mcMMO Mining skill with sub-skills, level and stats](https://cdn.modrinth.com/data/cS7NoTsV/images/2271c3a88d90a4cfe4f0f957315f7d4df3318331.png)
+Built as an alternative to traditional chest GUIs and chat commands, it integrates with your existing mcMMO setup and automatically adapts to your server's language and resource packs. Install it as-is or customize its appearance and behaviour to suit your server.
 
-<!-- Video. Modrinth: the editor's video button. Hangar: ![mcMMO GUI in one minute](https://youtu.be/CU2kazK-keU). SpigotMC: [MEDIA=youtube]CU2kazK-keU[/MEDIA]. -->
-<iframe width="560" height="315" src="https://www.youtube-nocookie.com/embed/CU2kazK-keU" title="mcMMO GUI in one minute" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+Free and open-source for Paper and Spigot, with native interfaces for both Java and Bedrock Edition. No client mods, mandatory resource packs or additional menu configuration required.
 
-**Requirements:** Paper 1.21.7+ or Spigot 1.21.6+ and mcMMO 2.2.040+. (Icons and player heads from Minecraft 1.21.9.)
+![mcMMO GUI skill overview with skill levels, rankings and active XP events](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-02-skills-mining-tooltip.jpg)
 
-**Installation:** put the jar into `plugins/` and restart.
+## Why mcMMO GUI?
 
-**Commands:** `/skills` (aliases `/mcgui`, `/skill`)
-- `/skills` – opens the skill overview
-- `/skills [skill]` – opens a skill's details page
-- `/skills top [skill]` – opens a leaderboard
-- `/skills settings` – opens your mcMMO settings. Unlike in mcMMO, they are kept when you log out.
-- `/skills inspect [player]` – shows another player's skills (requires mcMMO's `/inspect` permission)
-- `/skills party` – opens the party screens (requires mcMMO's `/party` permission)
-- `/skills update` – stages the latest version for the next server restart (console or `mcmmo-gui.update`)
+- **Purpose-built menus.** Minecraft's native dialog screens provide space for detailed statistics, readable guides, clearly labelled buttons and intuitive navigation.
+- **More accessible gameplay and progression.** mcMMO has a wealth of abilities, bonuses and progression mechanics that players may never discover. The menus make these visible, helping newcomers learn the game and experienced players find their next goal.
+- **Automatic integration with your server.** The menus follow your existing mcMMO settings, permissions, language and custom translations. Resource packs and configurable colours let you extend your server's visual identity to mcMMO.
+- **No setup required, customization optional.** Every menu is ready to use after installation. No additional configuration, client mods or mandatory resource packs required.
+- **Native interfaces for Java and Bedrock.** Java players use Minecraft's dialog screens, while Bedrock players access mcMMO through native forms. Both editions receive an interface suited to their client.
 
-**Permissions:** `mcmmo-gui.command` (everyone), `mcmmo-gui.update` (operators: update notices and `/skills update`).
+## Everything mcMMO, in one place
 
-**Configuration** (`plugins/mcMMO-GUI/config.yml`, takes effect after a restart)
+The entire interface is accessible through `/skills`, with connected menus for all aspects of mcMMO.
 
-| Option | Default | |
+- **Skills, statistics and progression:** Browse skill levels, XP, ranks, unlocked abilities, bonuses and cooldowns. See exactly what your next upgrade unlocks and what it takes to get there.
+- **In-game skill guides:** Explore skill mechanics and abilities without leaving Minecraft, with links to the mcMMO wiki for further reading.
+- **Leaderboards and player profiles:** Browse individual skill rankings and overall power levels, inspect other players and compare your progress.
+- **Full party management:** Create and join parties, manage invitations, browse members and open parties, request teleports, configure XP sharing and manage alliances.
+- **Persistent player settings:** Manage personal mcMMO preferences directly from the menus and retain them across sessions.
+
+The menus also reflect your server's active XP events, player perks, treasure probabilities, hardcore mechanics and other enabled mcMMO features.
+
+| Skill progression | In-game guides |
+|---|---|
+| ![Mining skill progression, abilities, bonuses and upcoming unlocks](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-03-mining.jpg) | ![Detailed mcMMO Mining guide inside Minecraft](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-04-mining-guide.jpg) |
+| **Leaderboards** | **Party management** |
+| ![mcMMO power level leaderboard](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-06-leaderboard-power-level.jpg) | ![mcMMO party management with members, party progression and invitations](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-11-party-home.jpg) |
+
+**[See mcMMO GUI in action in one minute](https://youtu.be/CU2kazK-keU)**
+
+## Customization and server integration
+
+### Resource packs and colours
+
+One of the biggest advantages of using Minecraft's native menus is that their appearance is not tied to the plugin. Regular resource packs can change the look of the entire interface, including dialog backgrounds, fonts and item textures. This works with both server and player resource packs. If your server already has a custom visual identity, you can extend it to mcMMO without designing and maintaining a separate set of menus. Text and accent colours can be configured directly in the plugin to complement your resource pack.
+
+| Custom medieval theme | Excalibur | Dark Smooth GUI |
 |---|---|---|
-| `locale` | `auto` | Language of the menus. `auto` follows mcMMO's language; or e.g. `en_US`, `de`, `fr`. |
-| `redirect-mcmmo-commands` | `true` | mcMMO's commands (`/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mmoxpbar`, `/mining`, `/party`, …) open the menus. `false`: they work as in mcMMO. |
-| `party` | `true` | The party screens. `false`: no party menu, and `/party` works as in mcMMO. |
-| `fix-party-size-counting` | `true` | Offline members count toward mcMMO's `Party.MaxSize`, also for `/party join` and `/party accept`, and a failed join keeps you in your old party. Applies with `party: false` too. `false`: as in mcMMO. |
-| `icons` | `true` | Item icons next to the skill names (Java from 1.21.9; never on Bedrock). |
-| `colors.text`, `.highlight`, `.link`, `.soft`, `.spotlight`, `.numbers` | `white`, `gold`, `"#8FD8F0"`, `gray`, `gold`, `gray` | Text colours, by what they mark: plain text; the one thing to look at on a screen (next upgrade); clickable text; labels, details and separators; above highlight, the few things that should stand out from all else (XP event, an invitation waiting); the levels on the overview's skill tiles. A name or `"#RRGGBB"`, e.g. to match a resource pack that restyles the dialogs. Java only: Bedrock keeps the defaults. |
-| `updates.check` | `true` | Checks Modrinth for new versions (Hangar until the Modrinth listing is approved) and informs operators on join. |
-| `updates.auto-update` | `false` | Downloads new releases automatically, installed at the next restart. |
-| `updates.auto-update-delay` | `3d` | How long a release must be out before it's downloaded automatically. |
+| ![mcMMO GUI with a custom medieval RPG resource pack](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/themes/medieval-skills-en.jpg) | ![mcMMO GUI with Excalibur and Simplified Chinese localization](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/themes/excalibur-skills-zh_CN.jpg) | ![mcMMO GUI with the Dark Smooth GUI resource pack](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/themes/dark-skills-en.jpg) |
 
-The plugin checks Modrinth for new versions (Hangar until the Modrinth listing is approved; it can install them automatically if you enable it in the config) and reports anonymous usage statistics to [bStats](https://bstats.org/), which can be disabled in `plugins/bStats/config.yml`.
+*The same skill overview with different resource packs, colours and languages, without changing the menu layout.*
 
-mcMMO GUI is an independent add-on, not made by the mcMMO team.
+Without a resource pack, the menus retain the familiar vanilla Minecraft appearance.
 
-Built for and running on [Minecraft Asylum](https://minecraft-asylum.de/), our German survival server which has been running mcMMO since 2012.
+### Language and translations
 
-License: GPL-3.0.
+mcMMO GUI is fully translated into 14 languages and supports every language available in mcMMO.
+
+By default, the menus follow your server's mcMMO language, including any custom skill names, ability descriptions and translations you have configured. You can also customize the interface texts independently.
+
+We have updated outdated mcMMO skill guides and filled gaps in the original translations. Your server's custom translations always take precedence.
+
+### Integration with mcMMO
+
+The menus respect your existing mcMMO permissions, skill settings and party restrictions. There is no separate permission system or set of gameplay settings to maintain.
+
+Familiar mcMMO commands such as `/mcstats`, `/mctop`, `/mcrank`, `/inspect`, `/mining` and `/party` open their corresponding menus by default.
+
+New players only need to learn `/skills`, while experienced mcMMO players can continue using the commands they already know. If you prefer to keep the original chat interface alongside the menus, command redirection can be disabled.
+
+## Native Java and Bedrock support
+
+Bedrock support is built into mcMMO GUI. When players connect through Geyser, the plugin presents the mcMMO interface using native Bedrock forms.
+
+Players can access their skills, progression, guides, leaderboards, parties and personal settings regardless of which edition they use. No additional client-side installation is required.
+
+| Bedrock skill overview | Bedrock skill details |
+|---|---|
+| ![mcMMO skill overview in native Bedrock forms through Geyser](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/full/05-skill-overview-bedrock.png) | ![mcMMO skill details on Bedrock Edition](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/full/06-skill-detail-bedrock.png) |
+
+## Installation and requirements
+
+1. Download mcMMO GUI.
+2. Place the plugin in your server's `plugins` folder.
+3. Restart your server and open `/skills`.
+
+No configuration is required. The plugin automatically integrates with your existing mcMMO installation.
+
+**Requirements**
+
+- Paper 1.21.7+ or Spigot 1.21.6+
+- mcMMO 2.2.040+
+- Optionally Geyser for Bedrock Edition support
+
+Java item icons and player heads are available from Minecraft 1.21.9.
+
+See the [GitHub README](https://github.com/minecraft-asylum/mcmmo-gui) for commands, permissions and configuration options.
+
+## Free and open-source
+
+We originally developed mcMMO GUI for [Minecraft Asylum](https://minecraft-asylum.de/), our survival server where mcMMO has been part of the player experience since 2012. mcMMO has an incredible amount of depth, but much of it is hidden behind commands and documentation. We wanted to make that depth accessible to our players through an interface built into Minecraft itself.
+
+mcMMO GUI is completely free and open-source under the GPL-3.0 license.
+
+*mcMMO GUI is an independent add-on for mcMMO.*
