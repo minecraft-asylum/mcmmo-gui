@@ -60,6 +60,44 @@ mcMMO GUI is an independent add-on, not made by the mcMMO team.
 
 Built for and running on [Minecraft Asylum](https://minecraft-asylum.de/), our German survival server which has been running mcMMO since 2012.
 
+## Customization
+
+- **Colours.** The `colors` options in `config.yml` set the text colours by what they mark (see the table above). Java only: Bedrock players keep the defaults.
+- **Look.** The menus are Minecraft's own dialog screens, so a resource pack that restyles Minecraft's menus restyles them too: buttons (`textures/gui/sprites/widget/button*.png`), the background over the world (`textures/gui/inworld_menu_background.png`) and tooltips (`textures/gui/sprites/tooltip/`). If the pack makes the background lighter or darker, match `colors` to it.
+- **Texts.** The menus' own texts can be replaced in `plugins/mcMMO-GUI/locale_override.properties` ([all keys](https://github.com/minecraft-asylum/mcmmo-gui/blob/main/src/main/resources/locales/locale_en_US.properties)). Skill names, descriptions and guides come from mcMMO and follow mcMMO's locale overrides.
+- **Less.** `redirect-mcmmo-commands: false` leaves mcMMO's commands as they are, so only `/skills` opens the menus. `party: false` turns the party screens off, and `/party` answers in chat as in mcMMO.
+
+### Quick Actions key and Esc menu
+
+Minecraft has two spots where a server can offer its own menu: the Quick Actions key (G by default) and a button in the Esc menu. mcMMO GUI doesn't take either. Each is one spot for the whole server, and many servers put their own hub menu there, which can link to `/skills`, `/skills party` and the rest. Both spots also hold dialogs that are loaded at startup and are the same for every player, so they can't show a player's skills, only a button that runs `/skills`: one extra click. And with more than one dialog in a spot, the client shows a list first.
+
+If you want it anyway, a small datapack does it, for Minecraft 1.21.6 and later. Put the folder into `world/datapacks/` and restart the server.
+
+`skills-menu/pack.mcmeta`:
+
+```json
+{"pack": {"description": "/skills on the Quick Actions key and in the Esc menu", "pack_format": 80, "supported_formats": [80, 999], "min_format": 80, "max_format": 999}}
+```
+
+`skills-menu/data/server/dialog/skills.json` (the title is also the button's label in the Esc menu; more buttons go into `actions`, e.g. `/skills party`):
+
+```json
+{
+  "type": "minecraft:multi_action",
+  "title": "mcMMO",
+  "columns": 1,
+  "actions": [
+    {"label": "Skills", "action": {"type": "run_command", "command": "/skills"}}
+  ]
+}
+```
+
+`skills-menu/data/minecraft/tags/dialog/quick_actions.json` for the key and `skills-menu/data/minecraft/tags/dialog/pause_screen_additions.json` for the Esc menu, either or both:
+
+```json
+{"values": ["server:skills"]}
+```
+
 ## Translating
 
 The menus' own texts are in `src/main/resources/locales/locale_<language>.properties`. Names that mcMMO defines (skills, abilities, stats, guides, party features) come from mcMMO's locale, so a wrong one belongs there. Until mcMMO fixes it, a correction can go into `src/main/resources/upstream/locale_<language>.properties`; it only replaces mcMMO's stock text, so a server's own override still wins.
