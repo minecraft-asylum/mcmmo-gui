@@ -7,7 +7,6 @@ import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
-import org.bukkit.configuration.Configuration
 import java.util.Locale
 
 /**
@@ -107,24 +106,8 @@ data class Palette(
             }
         }
 
-        val KEYS = listOf("text", "highlight", "link", "soft", "spotlight", "numbers")
-
         /**
-         * config.yml's `colors` ([of]). A key missing from a `colors` section the file has counts as empty: it was most
-         * likely an unquoted "#RRGGBB", which YAML reads as a comment. Bukkit then writes the default back into the file.
-         */
-        fun read(config: Configuration, warn: (String) -> Unit): Palette {
-            val written = config.contains(SECTION, true)
-            val values = KEYS.associateWith { key ->
-                if (written && !config.contains("$SECTION.$key", true)) "" else config.getString("$SECTION.$key")
-            }
-            return of(values, warn)
-        }
-
-        private const val SECTION = "colors"
-
-        /**
-         * The palette [values] name, by [KEYS]; a missing value keeps the default. An empty one, or one that names no
+         * The palette [values] name, by key (text, highlight, …); a missing value keeps the default. An empty one, or one that names no
          * colour, keeps it too, and [warn] says so.
          */
         fun of(values: Map<String, String?>, warn: (String) -> Unit = {}): Palette {
