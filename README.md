@@ -4,9 +4,9 @@
 
 mcMMO GUI brings the complete mcMMO player experience into Minecraft's native menu screens, covering everything from skill progression, statistics and in-game guides to leaderboards and party management.
 
-Built as an alternative to traditional chest GUIs and chat commands, it integrates with your existing mcMMO setup and automatically adapts to your server's language and resource packs. Install it as-is or customize its appearance and behaviour to suit your server.
+Built as an alternative to traditional chest GUIs and chat commands, this free and open-source mcMMO add-on integrates with your existing setup and automatically adapts to your server's language and compatible resource packs. Install it as-is or customize its appearance and behaviour to suit your server.
 
-Free and open-source for Paper and Spigot, with native interfaces for both Java and Bedrock Edition. No client mods, mandatory resource packs or additional menu configuration required.
+Available for Paper and Spigot, with native interfaces for both Java and Bedrock Edition. No client mods, mandatory resource packs or additional menu configuration required.
 
 ![mcMMO GUI skill overview with skill levels, rankings and active XP events](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-02-skills-mining-tooltip.jpg)
 
