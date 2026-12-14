@@ -147,4 +147,22 @@ class ConfigTest {
         assertFailsWith<ConfigException> { started() }
         assertEquals(broken, file.readText())
     }
+
+    @Test
+    fun `a 1_3_2 file that can't be written keeps its values and reads the new settings' defaults`() {
+        val old = javaClass.classLoader.getResource("config-1.3.2.yml")!!.readText().replace("locale: auto", "locale: de")
+        file.writeText(old)
+        assertTrue(file.toFile().setWritable(false), "this test needs a file it can make read-only")
+        try {
+            val config = Config(file, logger)
+            assertFailsWith<ConfigException> { config.saveDefaults() }
+            assertEquals("de", config.locale)
+            assertTrue(config.party)
+            assertTrue(config.fixPartySizeCounting)
+            assertEquals(Palette.DEFAULT, config.palette { throw AssertionError(it) })
+            assertEquals(old, file.readText())
+        } finally {
+            file.toFile().setWritable(true)
+        }
+    }
 }

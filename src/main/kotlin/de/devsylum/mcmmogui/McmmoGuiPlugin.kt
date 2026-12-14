@@ -47,11 +47,17 @@ class McmmoGuiPlugin : JavaPlugin() {
             return
         }
         val config = try {
-            Config(dataFolder.toPath().resolve("config.yml"), logger).apply { saveDefaults() }
+            Config(dataFolder.toPath().resolve("config.yml"), logger)
         } catch (e: ConfigException) {
             logger.severe("${e.message} Disabling.")
             server.pluginManager.disablePlugin(this)
             return
+        }
+        try {
+            config.saveDefaults()
+        } catch (e: ConfigException) {
+            // The settings were read and the missing ones have their defaults; only writing them into the file failed
+            logger.warning("${e.message} Running with the defaults for the settings config.yml lacks.")
         }
 
         Texts.current = loadTexts(config.locale)
