@@ -66,9 +66,8 @@ val linkSpigotMax: Configuration by configurations.creating
 // run passes the newest release)
 val mcmmoLinked = (listOf("2.2.040", "2.2.054", libs.versions.mcmmo.get()) + listOfNotNull(providers.gradleProperty("mcmmoNewest").orNull)).distinct()
 val linkMcmmo = mcmmoLinked.associateWith { configurations.create("linkMcmmo" + it.replace(".", "_")) }
-// The first release with what McmmoExtras reaches through version-gated handles
-val gateMcmmo = "2.3.000"
-val linkMcmmoGate: Configuration by configurations.creating
+// The releases where what McmmoExtras reaches through version-gated handles starts (McmmoMembers.Member.since)
+val gateMcmmo = listOf("2.3.000", "2.3.003").associateWith { configurations.create("linkMcmmoGate" + it.replace(".", "_")) }
 val shade: Configuration by configurations.creating { isTransitive = true }
 
 dependencies {
@@ -100,8 +99,10 @@ dependencies {
     // The first 26.4 snapshot by its timestamp: Spigot's repository has the jar, but not yet the index that
     // 26.4-R0.1-SNAPSHOT resolves through. Switch back to -SNAPSHOT once it does.
     linkSpigotMax("org.spigotmc:spigot-api:26.4-R0.1-20261208.162557-1")
-    linkMcmmoGate("com.gmail.nossr50.mcMMO:mcMMO:$gateMcmmo") { isTransitive = false }
-    linkMcmmoGate(libs.spigot.api)
+    for ((version, link) in gateMcmmo) {
+        link("com.gmail.nossr50.mcMMO:mcMMO:$version") { isTransitive = false }
+        link(libs.spigot.api)
+    }
     for ((version, link) in linkMcmmo) {
         link("com.gmail.nossr50.mcMMO:mcMMO:$version") { isTransitive = false }
         // What mcMMO's classes extend and take
@@ -148,7 +149,7 @@ tasks.test {
         "spigotMax" to linkSpigotMax,
     ) + linkMcmmo.mapKeys { (version, _) -> "mcmmo$version" }
     inputs.files(linkage.values)
-    inputs.files(linkMcmmoGate)
+    inputs.files(gateMcmmo.values)
     doFirst {
         dirs.forEach { (name, files) -> systemProperty("linkage.classes.$name", files.asPath) }
         linkage.forEach { (name, files) -> systemProperty("linkage.api.$name", files.asPath) }
@@ -156,7 +157,7 @@ tasks.test {
         // McmmoTextTest: the mcMMO texts the menus use, in each linked mcMMO's own jar
         systemProperty("mcmmo.jars", linkMcmmo.entries.joinToString(";") { (version, files) -> "$version=${files.single { it.name.startsWith("mcMMO-") }}" })
         providers.gradleProperty("mcmmoNewest").orNull?.let { systemProperty("linkage.mcmmo.newest", it) }
-        systemProperty("linkage.gate.mcmmo$gateMcmmo", linkMcmmoGate.asPath)
+        gateMcmmo.forEach { (version, files) -> systemProperty("linkage.gate.mcmmo$version", files.asPath) }
     }
 }
 
