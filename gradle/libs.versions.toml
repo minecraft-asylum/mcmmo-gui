@@ -17,7 +17,7 @@ shadow = "9.6.1"
 bstats = "3.2.1"
 # config.yml; on Spigot and Paper loaded through plugin.yml libraries, like Kotlin. The core module: the Paper one
 # reads Paper-only API (Plugin.getDataPath).
-kraftlin = "0.9.0"
+kraftlin = "0.9.1"
 
 [libraries]
 spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot-api" }
