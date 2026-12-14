@@ -15,6 +15,9 @@ minotaur = "2.10.0"
 hangar-publish = "0.1.4"
 shadow = "9.6.1"
 bstats = "3.2.1"
+# config.yml; on Spigot and Paper loaded through plugin.yml libraries, like Kotlin. The core module: the Paper one
+# reads Paper-only API (Plugin.getDataPath).
+kraftlin = "0.9.0"
 
 [libraries]
 spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot-api" }
@@ -25,6 +28,7 @@ adventure-serializer-legacy = { module = "net.kyori:adventure-text-serializer-le
 bungeecord-serializer = { module = "net.md-5:bungeecord-serializer", version.ref = "bungeecord-chat" }
 bstats-bukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
 mcmmo = { module = "com.gmail.nossr50.mcMMO:mcMMO", version.ref = "mcmmo" }
+kraftlin-config = { module = "io.github.kraftlin:kraftlin-config-core", version.ref = "kraftlin" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

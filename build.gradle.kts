@@ -74,6 +74,7 @@ dependencies {
     compileOnly(libs.spigot.api)
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.serializer.legacy)
+    compileOnly(libs.kraftlin.config)
     // mcMMO shades its dependencies into its jar
     compileOnly(libs.mcmmo) { isTransitive = false }
 
@@ -213,6 +214,8 @@ bukkit {
         "net.kyori:adventure-api:${libs.versions.adventure.get()}",
         "net.kyori:adventure-text-serializer-gson:${libs.versions.adventure.get()}",
         "net.kyori:adventure-text-serializer-legacy:${libs.versions.adventure.get()}",
+        // On Paper too
+        "io.github.kraftlin:kraftlin-config-core:${libs.versions.kraftlin.get()}",
     )
 }
 

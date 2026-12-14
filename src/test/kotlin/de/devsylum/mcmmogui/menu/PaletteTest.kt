@@ -9,7 +9,6 @@ import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.`object`.ObjectContents
-import org.bukkit.configuration.file.YamlConfiguration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -69,33 +68,6 @@ class PaletteTest {
         assertEquals(NamedTextColor.GRAY, Palette.DEFAULT.numbers)
         assertEquals(NamedTextColor.GRAY, Palette.of(mapOf("soft" to "#6B5A48")) { throw AssertionError(it) }.numbers)
         assertEquals(NamedTextColor.AQUA, Palette.of(mapOf("numbers" to "aqua")).numbers)
-    }
-
-    @Test
-    fun `config file - an unquoted #RRGGBB, which YAML reads as a comment, is said, but an older file without colors is fine`() {
-        fun loaded(file: String) = YamlConfiguration().apply {
-            setDefaults(YamlConfiguration().apply { loadFromString(javaClass.classLoader.getResource("config.yml")!!.readText()) })
-            options().copyDefaults(true)
-            loadFromString(file)
-        }
-        val warnings = mutableListOf<String>()
-        val file = "colors:\n  text: #3B2A1A\n  highlight: \"#9A2A1A\"\n  link: dark_blue\n  soft: gray\n  spotlight: gold\n  numbers: gray\n"
-        val palette = Palette.read(loaded(file), warnings::add)
-        assertEquals(Palette.DEFAULT.copy(highlight = TextColor.color(0x9A2A1A), link = NamedTextColor.DARK_BLUE), palette)
-        assertTrue(warnings.single().startsWith("colors.text: ") && "needs quotes" in warnings.single(), warnings.toString())
-
-        warnings.clear()
-        assertEquals(Palette.DEFAULT, Palette.read(loaded("icons: true\n"), warnings::add))
-        assertEquals(emptyList(), warnings)
-    }
-
-    @Test
-    fun `the config's defaults are today's colours`() {
-        val config = javaClass.classLoader.getResourceAsStream("config.yml")!!.bufferedReader().readText()
-        val values = Palette.KEYS.associateWith { key ->
-            Regex("""^  $key: (.+)$""", RegexOption.MULTILINE).find(config)!!.groupValues[1].trim().removeSurrounding("\"")
-        }
-        assertEquals(Palette.DEFAULT, Palette.of(values) { throw AssertionError(it) })
     }
 
     @Test

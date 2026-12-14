@@ -12,12 +12,12 @@ import de.devsylum.mcmmogui.platform.Platform
 import de.devsylum.mcmmogui.text.McmmoText
 import de.devsylum.mcmmogui.text.Texts
 import de.devsylum.mcmmogui.update.UpdateChecker
+import io.github.kraftlin.config.ConfigException
 import org.bstats.bukkit.Metrics
 import org.bstats.charts.SimplePie
 import org.bukkit.plugin.PluginManager
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
-import java.time.Duration
 import java.util.Locale
 
 class McmmoGuiPlugin : JavaPlugin() {
@@ -46,13 +46,17 @@ class McmmoGuiPlugin : JavaPlugin() {
             server.pluginManager.disablePlugin(this)
             return
         }
-        saveDefaultConfig()
-        config.options().copyDefaults(true)
-        saveConfig()
+        val config = try {
+            Config(dataFolder.toPath().resolve("config.yml"), logger).apply { saveDefaults() }
+        } catch (e: ConfigException) {
+            logger.severe("${e.message} Disabling.")
+            server.pluginManager.disablePlugin(this)
+            return
+        }
 
-        Texts.current = loadTexts()
+        Texts.current = loadTexts(config.locale)
         Screens.features = Features.ofServer()
-        Palette.configured = Palette.read(config, logger::warning)
+        Palette.configured = config.palette(logger::warning)
         val mcmmo = server.pluginManager.getPlugin("mcMMO")?.description?.version ?: "?"
         if (!McmmoVersion.supported(mcmmo)) {
             logger.warning("mcMMO $mcmmo is older than ${McmmoVersion.MINIMUM}, which mcMMO GUI needs; some screens may not open.")
@@ -70,20 +74,18 @@ class McmmoGuiPlugin : JavaPlugin() {
         kept = KeptSettings(this, source, extras)
         server.pluginManager.registerEvents(kept, this)
         kept.start()
-        redirecting = config.getBoolean(REDIRECT, true)
-        val partyScreens = config.getBoolean(PARTY, true)
+        redirecting = config.redirectMcmmoCommands
         val menu = SkillMenu(
-            this, source, extras, platform, icons = config.getBoolean(ICONS, true), partyScreens = partyScreens, redirecting = redirecting,
+            this, source, extras, platform, icons = config.icons, partyScreens = config.party, redirecting = redirecting,
             switching = kept::switching, switched = kept::chosen,
         )
         server.pluginManager.registerEvents(menu, this)
         menu.party?.let { server.pluginManager.registerEvents(it, this) }
         platform.listenClicks(this, menu::onClick)
         if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source, extras), this)
-        if (config.getBoolean(FIX_PARTY_SIZE, true)) server.pluginManager.registerEvents(PartySizeListener(source.locale), this)
+        if (config.fixPartySizeCounting) server.pluginManager.registerEvents(PartySizeListener(source.locale), this)
 
-        val delay = UpdateChecker.parseDuration(config.getString(UPDATES_DELAY, "3d") ?: "3d") ?: Duration.ofDays(3)
-        val updates = UpdateChecker(this, platform, file, config.getBoolean(UPDATES_AUTO, false), delay)
+        val updates = UpdateChecker(this, platform, file, config.autoUpdate, config.autoUpdateDelay)
         command = MenuCommand(menu, source, extras, platform, updates)
         val own = checkNotNull(getCommand(MenuCommand.NAME)) { "plugin.yml has no /${MenuCommand.NAME}" }
         own.setExecutor(command)
@@ -98,7 +100,7 @@ class McmmoGuiPlugin : JavaPlugin() {
         }
 
         // /skills update asks Modrinth either way
-        if (config.getBoolean(UPDATES_CHECK, true)) updates.start()
+        if (config.checkUpdates) updates.start()
         metrics(mcmmo)
     }
 
@@ -113,9 +115,9 @@ class McmmoGuiPlugin : JavaPlugin() {
         else -> emptyList()
     }
 
-    private fun loadTexts(): Texts {
-        val setting = config.getString(LOCALE, AUTO)?.trim().orEmpty()
-        val locale = if (setting.isEmpty() || setting.equals(AUTO, ignoreCase = true)) {
+    /** [setting]: config.yml's `locale`. */
+    private fun loadTexts(setting: String): Texts {
+        val locale = if (setting.isBlank() || setting.trim().equals("auto", ignoreCase = true)) {
             runCatching { LocaleLoader.getCurrentLocale() }.getOrNull() ?: Locale.US
         } else Texts.parse(setting)
         return Texts.load(locale, File(dataFolder, Texts.OVERRIDE))
@@ -129,16 +131,6 @@ class McmmoGuiPlugin : JavaPlugin() {
 
     companion object {
         const val BSTATS_ID = 35736
-
-        const val LOCALE = "locale"
-        const val AUTO = "auto"
-        const val REDIRECT = "redirect-mcmmo-commands"
-        const val ICONS = "icons"
-        const val PARTY = "party"
-        const val FIX_PARTY_SIZE = "fix-party-size-counting"
-        const val UPDATES_CHECK = "updates.check"
-        const val UPDATES_AUTO = "updates.auto-update"
-        const val UPDATES_DELAY = "updates.auto-update-delay"
 
         /** mcMMO turns itself off when its own start fails, and Bukkit still enables the plugins that depend on it. */
         fun mcmmoRunning(plugins: PluginManager): Boolean = plugins.getPlugin("mcMMO")?.isEnabled == true
