@@ -514,7 +514,7 @@ class PartyMenu(
                 }
                 is PartyAction.Teleport -> {
                     val own = needParty()
-                    val uuid = own.members.entries.firstOrNull { it.value.equals(action.name, ignoreCase = true) }?.key
+                    val uuid = Snapshot.members(own).firstOrNull { it.second.equals(action.name, ignoreCase = true) }?.first
                         ?: return Outcome.Refused(t("member.gone"))
                     check(PartyRules.teleport(source.teleportFacts(player, mmo, own), source.targetFacts(player, uuid, action.name)))
                     val target = source.onlineMember(player, uuid)!!
@@ -699,7 +699,7 @@ class PartyMenu(
         if (target.isLocked && target.password == null) return stop(Outcome.Refused(t("join.invite-only", target.name)))
         if (target.isLocked && action.password == null) return stop(Outcome.Done(null, PartyNav.JoinPassword(target.name, null, "", then)))
         if (target.isLocked && action.password != target.password) return stop(Outcome.Refused(t("join-password.wrong")))
-        val through = PartyRules.joinThrough(target.getVisibleMembers(player).filter { it != player }) { it.uniqueId == target.leader.uniqueId }
+        val through = PartyRules.joinThrough(Snapshot.visible(target, player).filter { it != player }) { it.uniqueId == target.leader.uniqueId }
             ?: return stop(Outcome.Refused(t("join.nobody", target.name)))
         return JoinCheck.Through(target, through)
     }

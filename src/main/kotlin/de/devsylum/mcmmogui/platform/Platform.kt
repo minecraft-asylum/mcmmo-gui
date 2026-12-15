@@ -67,6 +67,12 @@ interface Platform {
         /** Folia: Paper with a thread per region, which has Paper's dialogs and runs the Paper platform. */
         fun folia(): Boolean = exists("io.papermc.paper.threadedregions.RegionizedServer")
 
+        /**
+         * The server software by its own name, which the platform's [name] isn't on Folia: for the log, and, lowercase,
+         * the loader a release must list to run here (Folia refuses a jar that doesn't declare it).
+         */
+        fun software(name: String, folia: Boolean = folia()): String = if (folia) "Folia" else name
+
         private fun exists(name: String): Boolean = try {
             Class.forName(name, false, Platform::class.java.classLoader)
             true

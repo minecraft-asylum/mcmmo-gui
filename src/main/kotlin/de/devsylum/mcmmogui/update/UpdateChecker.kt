@@ -41,6 +41,8 @@ class UpdateChecker(
     private val http = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build()
     private val agent = "minecraft-asylum/mcmmo-gui/$current (${Release.PROJECT_PAGE})"
     private val command = updateCommand(plugin.name)
+    // Folia runs the Paper platform, but only takes releases that list it
+    private val software = Platform.software(platform.name)
 
     @Volatile private var found: Updates? = null
     @Volatile private var staged: Release? = null
@@ -54,7 +56,7 @@ class UpdateChecker(
 
     /** Off the server's threads. */
     private fun fetch(): Updates {
-        return Updates(current, minecraft(), platform.name.lowercase(), releases(::get))
+        return Updates(current, minecraft(), software.lowercase(), releases(::get))
     }
 
     /** Off the server's threads. */
@@ -115,7 +117,7 @@ class UpdateChecker(
             return
         }
         found = updates
-        val server = "${platform.name} ${minecraft()}"
+        val server = "$software ${minecraft()}"
         val release = updates.newest ?: run {
             val unfit = updates.unfit?.let { " ${it.version} doesn't run on $server. Changelog: ${it.page}" } ?: ""
             reply("Nothing staged: no release newer than $current for $server.$unfit")

@@ -231,11 +231,16 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
             // What PerksUtils.handleActivationPerks checks: any of the longer super ability perks
             val endurance = Nodes.ENDURANCE.any(player::hasPermission)
             val members = Reflection.members ?: error("SkillCommand's members are missing: ${McmmoMembers.STAT_LINES}")
-            members.mmoPlayer.set(command, mmo)
-            members.permissionsCheck.invokeWithArguments(command, player)
-            members.dataCalculations.invokeWithArguments(command, player, level)
+            // One executor per skill, whose fields the four calls write and read back: on Folia two players in other
+            // regions open the same skill at once, so one would see the other's lines. mcMMO's own typed command
+            // doesn't take the lock; that exposure is mcMMO's
             @Suppress("UNCHECKED_CAST")
-            val lines = members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>
+            val lines = synchronized(command) {
+                members.mmoPlayer.set(command, mmo)
+                members.permissionsCheck.invokeWithArguments(command, player)
+                members.dataCalculations.invokeWithArguments(command, player, level)
+                members.statsDisplay.invokeWithArguments(command, player, level, endurance, lucky) as List<String>
+            }
             locale.stats(capitalized(skill), lines)
         } catch (e: Exception) {
             statsBroken = true
@@ -407,9 +412,11 @@ class McmmoSource(private val logger: Logger, mcmmoVersion: String) {
 
     /** As Misc.isNear. */
     fun isNear(viewer: Player, other: Player): Boolean {
-        if (viewer.world != other.world) return false
+        // Read once: on Folia [other] may change world on their own region's thread between two reads
+        val at = other.location
+        if (viewer.world != at.world) return false
         val distance = optional("inspect distance", DEFAULT_INSPECT_DISTANCE) { mcMMO.p.generalConfig.inspectDistance }
-        return viewer.location.distanceSquared(other.location) < distance * distance
+        return viewer.location.distanceSquared(at) < distance * distance
     }
 
     /** mcMMO's name for players who lost theirs to someone else. */

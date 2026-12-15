@@ -26,8 +26,9 @@ import java.util.UUID
 import java.util.logging.Logger
 
 /**
- * Everything the party screens read of mcMMO, which keeps parties in memory: main thread, no database. Only what mcMMO
- * 2.2.040 has as well, the oldest mcMMO supported.
+ * Everything the party screens read of mcMMO, which keeps parties in memory: the viewer's thread, no database. Only what
+ * mcMMO 2.2.040 has as well, the oldest mcMMO supported. Its party collections are read through [Snapshot], since on
+ * Folia other regions change them meanwhile.
  *
  * Through mcMMO's API (PartyAPI, ChatAPI, ExperienceAPI) where it covers the read. The rest has no API: a player's
  * invitation, alliance offer and teleport record (McMMOPlayer), party settings and unlock levels (GeneralConfig), and
@@ -50,13 +51,14 @@ class PartySource(
     /** The party link's rule: hidden without /party's permission or with mcMMO's party system off. */
     fun permitted(player: Player): Boolean = PartyAPI.isPartySystemEnabled() && player.hasPermission(Nodes.PARTY)
 
-    fun parties(): List<Party> = PartyAPI.getParties()
+    /** A copy: on Folia other regions' threads create and disband parties meanwhile ([Snapshot]). */
+    fun parties(): List<Party> = Snapshot.of { PartyAPI.getParties().toList() }
 
     /** By identity: Party.equals compares names, and a disbanded party's name may be taken again. */
     fun exists(party: Party): Boolean = parties().any { it === party }
 
     /** PartyAPI has no lookup by name, and filtering its list would copy mcMMO's matching rule. */
-    fun byName(name: String): Party? = manager.getParty(name)
+    fun byName(name: String): Party? = Snapshot.of { manager.getParty(name) }
 
     /** Whom a typed name means to mcMMO's commands. */
     fun matchedName(typed: String): String = mcmmo.matchedName(typed)
@@ -166,7 +168,7 @@ class PartySource(
     fun asksFirst(target: Player): Boolean = UserManager.getPlayer(target)?.partyTeleportRecord?.isConfirmRequired ?: true
 
     /** Visible online members besides the viewer. */
-    fun others(player: Player, party: Party): List<Player> = party.getVisibleMembers(player).filter { it != player }
+    fun others(player: Player, party: Party): List<Player> = Snapshot.visible(party, player).filter { it != player }
 
     /** The tile's state, and the one other member online, to whom it teleports directly. */
     fun teleport(player: Player, mmo: McMMOPlayer, party: Party): Pair<Avail?, String?> {
@@ -193,11 +195,13 @@ class PartySource(
         val range = config.partyShareRange
         val sharing = party.xpShareMode == ShareMode.EQUAL
         val now = System.currentTimeMillis()
-        val members = party.members.map { (uuid, name) ->
+        val members = Snapshot.members(party).map { (uuid, name) ->
             val self = uuid == viewer.uniqueId
             val online = if (self) viewer else onlineMember(viewer, uuid)
-            val sameWorld = online != null && online.world == viewer.world
-            val distance = if (online != null && sameWorld && !self) viewer.location.distance(online.location).toInt() else null
+            // Read once: on Folia the member may change world on their own region's thread between two reads
+            val at = online?.location
+            val sameWorld = at != null && at.world == viewer.world
+            val distance = if (sameWorld && !self) viewer.location.distance(at).toInt() else null
             PartyMember(
                 uuid = uuid,
                 name = online?.name ?: name,
@@ -230,7 +234,7 @@ class PartySource(
         leader = party.leader.playerName,
         level = party.level,
         members = party.members.size,
-        online = party.getVisibleMembers(viewer).size,
+        online = Snapshot.visible(party, viewer).size,
         maxSize = maxSize(),
         password = party.isLocked && party.password != null,
         avail = avail,
@@ -295,7 +299,7 @@ class PartySource(
 
     /** Open and password parties with someone online the viewer can see; full ones last, unless the viewer may join them anyway. */
     fun openParties(player: Player, own: Party?): List<PartyEntry> = parties()
-        .filter { it !== own && (!it.isLocked || it.password != null) && it.getVisibleMembers(player).isNotEmpty() }
+        .filter { it !== own && (!it.isLocked || it.password != null) && Snapshot.visible(it, player).isNotEmpty() }
         .map { party ->
             val max = maxSize()
             val full = max >= 1 && party.members.size >= max && !bypassesLimit(player)
@@ -325,7 +329,7 @@ class PartySource(
     fun leaving(player: Player, party: Party): Leaving {
         if (party.members.size <= 1) return Leaving.Deleted(party.name, party.level)
         if (!leads(party, player)) return Leaving.Nothing
-        val (uuid, name) = party.members.entries.first { it.key != player.uniqueId }.toPair()
+        val (uuid, name) = Snapshot.members(party).first { it.first != player.uniqueId }
         return Leaving.Successor(onlineMember(player, uuid)?.name ?: name, onlineMember(player, uuid) != null)
     }
 
@@ -401,7 +405,9 @@ class PartySource(
         .filter { it != player && player.canSee(it) && !party.hasMember(it.uniqueId) && UserManager.getPlayer(it) != null }
         .filter { filter == null || it.name.contains(filter, ignoreCase = true) }
         .map { other ->
-            val distance = if (other.world == player.world) player.location.distance(other.location).toInt() else null
+            // Read once, as in info
+            val at = other.location
+            val distance = if (at.world == player.world) player.location.distance(at).toInt() else null
             Candidate(other.name, other.uniqueId, distance, invited(other.uniqueId), skin(other))
         }
         .sortedWith(compareBy<Candidate>({ it.distance ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))

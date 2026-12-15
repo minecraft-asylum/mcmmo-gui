@@ -85,4 +85,32 @@ class KeptSettingsTest {
         assertEquals(setOf(Setting.TELEPORT_CONFIRM), KeptSettings.changed(defaults, defaults.copy(teleportConfirm = false)))
         assertEquals(false, Switches(teleports = true, teleportConfirm = true).any)
     }
+
+    /** The platform's task: how often it was cancelled. */
+    private class Scheduled : de.devsylum.mcmmogui.platform.Task {
+        var cancels = 0
+        override fun cancel() {
+            cancels++
+        }
+    }
+
+    @Test
+    fun `a wait cancelled before its task is scheduled stops the task once it is`() {
+        // A second join or a quit came between registering the wait and the platform handing back the task
+        val wait = KeptSettings.Wait()
+        wait.cancel()
+        val task = Scheduled()
+        wait.started(task)
+        assertEquals(1, task.cancels)
+    }
+
+    @Test
+    fun `a wait cancelled after its task is scheduled stops the task, and one never cancelled leaves it running`() {
+        val wait = KeptSettings.Wait()
+        val task = Scheduled()
+        wait.started(task)
+        assertEquals(0, task.cancels)
+        wait.cancel()
+        assertEquals(1, task.cancels)
+    }
 }

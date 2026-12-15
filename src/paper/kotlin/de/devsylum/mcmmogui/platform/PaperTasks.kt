@@ -1,7 +1,9 @@
 package de.devsylum.mcmmogui.platform
 
 import org.bukkit.Bukkit
+import org.bukkit.command.BlockCommandSender
 import org.bukkit.command.CommandSender
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import java.time.Duration
@@ -16,8 +18,13 @@ import java.util.concurrent.TimeUnit
 class PaperTasks(private val plugin: Plugin) : Tasks {
 
     override fun later(sender: CommandSender, task: () -> Unit) {
-        if (sender is Player) sender.scheduler.run(plugin, { task() }, null)
-        else Bukkit.getGlobalRegionScheduler().execute(plugin, Runnable { task() })
+        when (sender) {
+            // A player, or a command block minecart
+            is Entity -> sender.scheduler.run(plugin, { task() }, null)
+            // A command block: its output belongs to the region it stands in
+            is BlockCommandSender -> Bukkit.getRegionScheduler().execute(plugin, sender.block.location, Runnable { task() })
+            else -> Bukkit.getGlobalRegionScheduler().execute(plugin, Runnable { task() })
+        }
     }
 
     override fun now(player: Player, task: () -> Unit) {

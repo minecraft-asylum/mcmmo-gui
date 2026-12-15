@@ -1,5 +1,6 @@
 package de.devsylum.mcmmogui.update
 
+import de.devsylum.mcmmogui.platform.Platform
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,6 +46,19 @@ class UpdatesTest {
         assertEquals("1.3.0", Updates("1.2.0", "1.21.8", "paper", releases).newest?.version)
         assertNull(Updates("1.3.5", "26.3", "paper", releases).newest)
         assertNull(Updates("1.2.0", "26.3", "folia", releases).newest)
+    }
+
+    @Test
+    fun `on Folia only a release that lists Folia is an update`() {
+        // Folia runs the Paper platform, whose name is Paper; Folia refuses to load a jar that doesn't declare it
+        val folia = Platform.software("Paper", folia = true).lowercase()
+        assertEquals("folia", folia)
+        assertEquals("paper", Platform.software("Paper", folia = false).lowercase())
+        assertEquals("spigot", Platform.software("Spigot", folia = false).lowercase())
+        val releases = list(version("1.6.0"), version("1.5.0", loaders = "\"paper\", \"spigot\", \"folia\""))
+        assertEquals("1.5.0", Updates("1.4.1", "26.3", folia, releases).newest?.version)
+        assertEquals("1.6.0", Updates("1.4.1", "26.3", folia, releases).unfit?.version)
+        assertEquals("1.6.0", Updates("1.4.1", "26.3", "paper", releases).newest?.version)
     }
 
     @Test

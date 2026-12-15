@@ -12,7 +12,10 @@ import java.time.Duration
  */
 interface Tasks {
 
-    /** On [sender]'s thread from the next tick: a player's own, the global one for the console. Dropped where a player has left by then. */
+    /**
+     * On [sender]'s thread from the next tick: a player's own (an entity's), a command block's region's, the global one
+     * for the console. Dropped where a player has left by then.
+     */
     fun later(sender: CommandSender, task: () -> Unit)
 
     /** Right away where this thread is [player]'s, else as [later]. */
