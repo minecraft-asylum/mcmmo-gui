@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # A real server with mcMMO and the plugin; SelfCheck must pass under each of the command's names.
 #
-#   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max [--minecraft X] [--mcmmo V] [--cumulative-curve] [--plugin-jar J] [--keep]
+#   scripts/ittest/run --lane paper-min|paper-max|paper-canary|spigot-min|spigot-max|folia-min|folia-max [--minecraft X] [--mcmmo V] [--cumulative-curve] [--plugin-jar J] [--keep]
 #
 # mcMMO is the one in artifacts.json, or with --mcmmo one of its older releases there, or `latest`: the newest release
 # in mcMMO's Maven repository, which the canary lane takes unless told otherwise. --cumulative-curve turns on
 # mcMMO's Experience_Formula.Cumulative_Curve, which before 2.3.000 needs the player online to count XP.
-# Versions come from gradle.properties; the canary is the newest stable Paper. Java: 21 below 26.1, 25 from it
-# (JAVA21 / JAVA25, else the setup-java variables, else `java`).
+# Versions come from gradle.properties; the canary is the newest stable Paper. Folia trails Paper and skips versions:
+# its lanes take the oldest and newest of Paper's supported versions (from paperMinVersion) that Folia has a build for.
+# Java: 21 below 26.1, 25 from it (JAVA21 / JAVA25, else the setup-java variables, else `java`).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -32,12 +33,22 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 PLATFORM="${LANE%%-*}"; TIER="${LANE#*-}"
-case "${LANE}" in paper-min|paper-max|paper-canary|spigot-min|spigot-max) ;; *) echo "unknown lane ${LANE}" >&2; exit 2 ;; esac
+case "${LANE}" in paper-min|paper-max|paper-canary|spigot-min|spigot-max|folia-min|folia-max) ;; *) echo "unknown lane ${LANE}" >&2; exit 2 ;; esac
 
 prop() { sed -n "s/^$1=//p" "${ROOT}/gradle.properties" | tr -d '[:space:]'; }
 json() { python3 -c "import json,sys; d=json.loads(sys.stdin.read(), strict=False); print(eval(sys.argv[1]))" "$1"; }
 VERSIONS="$(prop minecraftVersions)"
-if [[ -z "${MINECRAFT}" ]]; then
+if [[ -z "${MINECRAFT}" && "${PLATFORM}" == folia ]]; then
+  MINECRAFT="$(curl -fsS -H "User-Agent: ${AGENT}" https://fill.papermc.io/v3/projects/folia | python3 -c '
+import json, sys
+folia = {v for vs in json.load(sys.stdin)["versions"].values() for v in vs}
+versions = sys.argv[1].split(",")
+paper = versions[versions.index(sys.argv[2]):]
+have = [v for v in paper if v in folia]
+print((have[0] if sys.argv[3] == "min" else have[-1]) if have else "")
+' "${VERSIONS}" "$(prop paperMinVersion)" "${TIER}")"
+  [[ -n "${MINECRAFT}" ]] || { echo "Folia has no build of a supported version" >&2; exit 20; }
+elif [[ -z "${MINECRAFT}" ]]; then
   case "${TIER}" in
     min) if [[ "${PLATFORM}" == paper ]]; then MINECRAFT="$(prop paperMinVersion)"; else MINECRAFT="${VERSIONS%%,*}"; fi ;;
     max) MINECRAFT="${VERSIONS##*,}" ;;
@@ -53,13 +64,13 @@ mkdir -p "${CACHE}"
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 sha1() { if command -v sha1sum >/dev/null; then sha1sum "$1" | cut -d' ' -f1; else shasum -a 1 "$1" | cut -d' ' -f1; fi; }
 
-if [[ "${PLATFORM}" == paper ]]; then
-  build="$(curl -fsS -H "User-Agent: ${AGENT}" "https://fill.papermc.io/v3/projects/paper/versions/${MINECRAFT}/builds/latest")"
+if [[ "${PLATFORM}" == paper || "${PLATFORM}" == folia ]]; then
+  build="$(curl -fsS -H "User-Agent: ${AGENT}" "https://fill.papermc.io/v3/projects/${PLATFORM}/versions/${MINECRAFT}/builds/latest")"
   url="$(json 'd["downloads"]["server:default"]["url"]' <<<"${build}")"
   want="$(json 'd["downloads"]["server:default"]["checksums"]["sha256"]' <<<"${build}")"
-  SERVER_JAR="${CACHE}/paper-${MINECRAFT}-$(json 'd["id"]' <<<"${build}").jar"
+  SERVER_JAR="${CACHE}/${PLATFORM}-${MINECRAFT}-$(json 'd["id"]' <<<"${build}").jar"
   [[ -f "${SERVER_JAR}" ]] || curl -fsSL -H "User-Agent: ${AGENT}" -o "${SERVER_JAR}" "${url}"
-  [[ "$(sha "${SERVER_JAR}")" == "${want}" ]] || { echo "Paper jar does not match its SHA-256" >&2; rm -f "${SERVER_JAR}"; exit 20; }
+  [[ "$(sha "${SERVER_JAR}")" == "${want}" ]] || { echo "${PLATFORM} jar does not match its SHA-256" >&2; rm -f "${SERVER_JAR}"; exit 20; }
 else
   number="$(curl -fsS -H "User-Agent: ${AGENT}" "https://hub.spigotmc.org/versions/${MINECRAFT}.json" | json 'd["name"]')"
   SERVER_JAR="${CACHE}/spigot-${MINECRAFT}-b${number}.jar"
@@ -147,9 +158,10 @@ exec 3>&-
 for _ in $(seq 1 60); do kill -0 "${SERVER}" 2>/dev/null || break; sleep 1; done
 kill -9 "${SERVER}" 2>/dev/null || true
 
-expected="$( [[ "${PLATFORM}" == paper ]] && echo Paper || echo Spigot )"
+# The server mcMMO GUI names at start, and the platform whose dialogs it builds: Folia runs the Paper one
+case "${PLATFORM}" in paper) software=Paper expected=Paper ;; folia) software=Folia expected=Paper ;; *) software=Spigot expected=Spigot ;; esac
 fail=0
-grep -q "\[mcMMO-GUI\] ${expected} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${expected}"; fail=1; }
+grep -q "\[mcMMO-GUI\] ${software} " "${LOG}" || { echo "FAIL: mcMMO GUI did not enable on ${software}"; fail=1; }
 grep -E "Error occurred while enabling mcMMO-GUI|Could not load 'plugins/mcMMO-GUI" "${LOG}" && fail=1
 grep -qx 'enabled: false' "${RUN}/plugins/bStats/config.yml" || { echo "FAIL: bStats is not disabled"; fail=1; }
 grep -E "\[mcMMO-GUI\] mcMMO .* is older than" "${LOG}" && { echo "FAIL: mcMMO GUI calls this mcMMO unsupported"; fail=1; }

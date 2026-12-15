@@ -1,8 +1,8 @@
 name: Live-server tests
 
-# Pushes and PRs run the oldest and newest supported Paper and Spigot, and the oldest and newest Paper with mcMMO 2.2
-# (the oldest supported, 2.2.040, with the cumulative XP curve on); the nightly run only the newest Paper with the
-# newest mcMMO release, which LinkageTest checks too.
+# Pushes and PRs run the oldest and newest supported Paper, Spigot and Folia (the versions Folia has builds for), and
+# the oldest and newest Paper with mcMMO 2.2 (the oldest supported, 2.2.040, with the cumulative XP curve on); the
+# nightly run only the newest Paper with the newest mcMMO release, which LinkageTest checks too.
 
 on:
   schedule:
@@ -17,7 +17,7 @@ on:
         required: true
         type: choice
         default: all
-        options: [ all, paper-min, paper-max, spigot-min, spigot-max, paper-canary ]
+        options: [ all, paper-min, paper-max, spigot-min, spigot-max, folia-min, folia-max, paper-canary ]
       minecraft_version:
         description: Optional Minecraft version instead of the lane's
         required: false
@@ -44,9 +44,9 @@ jobs:
           case "${{ github.event_name }}" in
             schedule) lanes='["paper-canary"]' ;;
             workflow_dispatch)
-              if [[ "${LANE}" == all ]]; then lanes='["paper-min","paper-max","spigot-min","spigot-max","paper-canary"]'
+              if [[ "${LANE}" == all ]]; then lanes='["paper-min","paper-max","spigot-min","spigot-max","folia-min","folia-max","paper-canary"]'
               else lanes="[\"${LANE}\"]"; fi ;;
-            *) lanes='["paper-min","paper-max","spigot-min","spigot-max"]' ;;
+            *) lanes='["paper-min","paper-max","spigot-min","spigot-max","folia-min","folia-max"]' ;;
           esac
           older='[]'
           if [[ "${{ github.event_name }}" == push || "${{ github.event_name }}" == pull_request ]]; then
