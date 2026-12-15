@@ -5,6 +5,7 @@ import com.gmail.nossr50.datatypes.player.PlayerProfile
 import com.gmail.nossr50.datatypes.skills.PrimarySkillType
 import de.devsylum.mcmmogui.platform.Bedrock
 import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.platform.Tasks
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
@@ -22,14 +23,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 /**
- * Opens the screens and answers their clicks. Whatever comes from mcMMO's database is read off the main thread and
- * kept for [CACHE_MILLIS], whoever looks.
+ * Opens the screens and answers their clicks, each on its player's thread. Whatever comes from mcMMO's database is
+ * read off the server's threads and kept for [CACHE_MILLIS], whoever looks.
  */
 class SkillMenu(
     private val plugin: Plugin,
     private val source: McmmoSource,
     private val extras: McmmoExtras,
     private val platform: Platform,
+    private val tasks: Tasks,
     private val icons: Boolean = true,
     /** config.yml's `party`: the party screens, and the overview's way to them. */
     partyScreens: Boolean = false,
@@ -39,10 +41,10 @@ class SkillMenu(
     private val switched: (Player, Set<Setting>) -> Unit = { _, _ -> },
 ) : Listener, MenuHost {
 
-    private val lastSeen = LastSeen(plugin)
+    private val lastSeen = LastSeen(tasks)
 
     /** Null with the party screens off. Its listener is registered with this one. */
-    val party: PartyMenu? = if (partyScreens) PartyMenu(plugin, PartySource(plugin.logger, source, lastSeen::of, platform::skin), platform, this, redirecting, icons, switching, switched) else null
+    val party: PartyMenu? = if (partyScreens) PartyMenu(plugin, tasks, PartySource(plugin.logger, source, lastSeen::of, platform::skin), platform, this, redirecting, icons, switching, switched) else null
 
     private val gate = ClickGate<Nav>()
     // For Nav.Again
@@ -61,7 +63,7 @@ class SkillMenu(
         fun fresh(now: Long) = now - at < CACHE_MILLIS
     }
 
-    /** Main thread. */
+    /** [player]'s thread. */
     override fun open(player: Player, nav: Nav) {
         if (nav == Nav.Close) return close(player)
         if (nav is Nav.Again && nav.reason != null) party?.again(player, nav.reason)
@@ -107,7 +109,7 @@ class SkillMenu(
             is Nav.Ranks -> {
                 // /mcrank's rules were asked when it was typed (CommandRedirect), the only way here
                 val name = target.name ?: player.name
-                withPlaces(listOf(name)) { known ->
+                withPlaces(player, listOf(name)) { known ->
                     val places = known[key(name)]
                     val ranks = source.ranks(target.name?.takeUnless { it.equals(player.name, ignoreCase = true) }, places ?: emptyMap())
                     show(player, target) { Screens.ranks(ranks, it, if (places == null) Screens.NOT_LOADED_RANKS else null) }
@@ -201,14 +203,14 @@ class SkillMenu(
             is Peek.Decision.Shown -> decision
         }
         val self = Nav.Player(lookup.name, target.back)
-        withPlaces(listOf(lookup.name)) { known ->
+        withPlaces(player, listOf(lookup.name)) { known ->
             val places = known[key(lookup.name)]
             val live = lookup.online?.takeIf { shown.live }
             if (live != null) {
                 val online = live.player
                 return@withPlaces then(Other(McmmoSource.Subject(online.name, live.profile, online, live)), places, self)
             }
-            withProfile(lookup.name) { stored ->
+            withProfile(player, lookup.name) { stored ->
                 when {
                     stored == null -> refuse(player, text(Screens.NOT_LOADED_LEVELS, NamedTextColor.RED))
                     !stored.isLoaded -> refuse(player, source.notLoadedMessage())
@@ -225,11 +227,12 @@ class SkillMenu(
     }
 
     /** Null when the database didn't answer. */
-    private fun withProfile(name: String, then: (PlayerProfile?) -> Unit) {
+    private fun withProfile(player: Player, name: String, then: (PlayerProfile?) -> Unit) {
         val now = System.currentTimeMillis()
         if (profiles.size > PRUNE_AT) profiles.values.removeIf { !it.fresh(now) }
         profiles[key(name)]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
         async(
+            player,
             what = "profile of $name",
             read = { source.readProfile(name).also { profiles[key(name)] = Cached(System.currentTimeMillis(), it) } },
             then = then,
@@ -246,7 +249,7 @@ class SkillMenu(
             return
         }
         val mark = target.mark
-        withPlaces(listOfNotNull(player.name, mark)) { known ->
+        withPlaces(player, listOfNotNull(player.name, mark)) { known ->
             val own = known[key(player.name)]
             val marked = mark?.let { known[key(it)] }
             val markRank = marked?.get(skill)?.takeIf { it > 0 }
@@ -256,7 +259,7 @@ class SkillMenu(
                 marked.isEmpty() -> source.doesNotExist()
                 else -> Screens.noPlace(mark)
             }
-            withBoard(skill, page) { top ->
+            withBoard(player, skill, page) { top ->
                 val board = Boards.of(
                     skill?.name, title, top?.rows ?: emptyList(), player.name, source.ownValue(player, skill), own?.get(skill),
                     platform::cachedUuid, page, top?.hasNext ?: false, mark, markNotice,
@@ -288,10 +291,10 @@ class SkillMenu(
 
     /** Null when the database didn't answer. */
     private fun withRanks(player: Player, then: (Map<PrimarySkillType?, Int>?) -> Unit) =
-        withPlaces(listOf(player.name)) { then(it[key(player.name)]) }
+        withPlaces(player, listOf(player.name)) { then(it[key(player.name)]) }
 
-    /** Keyed by [key]; null for a name the database didn't answer for. */
-    private fun withPlaces(names: List<String>, then: (Map<String, Map<PrimarySkillType?, Int>?>) -> Unit) {
+    /** Keyed by [key]; null for a name the database didn't answer for. [then] on [viewer]'s thread. */
+    private fun withPlaces(viewer: Player, names: List<String>, then: (Map<String, Map<PrimarySkillType?, Int>?>) -> Unit) {
         val now = System.currentTimeMillis()
         if (places.size > PRUNE_AT) places.values.removeIf { !it.fresh(now) }
         val known = HashMap<String, Map<PrimarySkillType?, Int>?>()
@@ -302,6 +305,7 @@ class SkillMenu(
         }
         if (missing.isEmpty()) return then(known)
         async(
+            viewer,
             what = "places",
             read = {
                 missing.associate { name ->
@@ -315,24 +319,28 @@ class SkillMenu(
     }
 
     /** Null when the database didn't answer. */
-    private fun withBoard(skill: PrimarySkillType?, page: Int, then: (McmmoSource.BoardPage?) -> Unit) {
+    private fun withBoard(viewer: Player, skill: PrimarySkillType?, page: Int, then: (McmmoSource.BoardPage?) -> Unit) {
         val key = (skill?.name ?: POWER) + "/" + page
         val now = System.currentTimeMillis()
         if (boards.size > PRUNE_AT) boards.values.removeIf { !it.fresh(now) }
         boards[key]?.takeIf { it.fresh(now) }?.let { return then(it.value) }
         async(
+            viewer,
             what = "leaderboard $key",
             read = { source.readPage(skill, page, Boards.SIZE).also { boards[key] = Cached(System.currentTimeMillis(), it) } },
             then = then,
         )
     }
 
-    /** [then] always runs, on the main thread: a read that throws would leave the player on a click that went nowhere. */
-    private fun <T> async(what: String, read: () -> T, then: (T?) -> Unit) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable {
+    /**
+     * [then] always runs while [viewer] is online, on their thread: a read that throws would leave the player on a click
+     * that went nowhere.
+     */
+    private fun <T> async(viewer: Player, what: String, read: () -> T, then: (T?) -> Unit) {
+        tasks.async {
             val value = attempt(plugin.logger, what, read)
-            Bukkit.getScheduler().runTask(plugin, Runnable { then(value) })
-        })
+            tasks.later(viewer) { then(value) }
+        }
     }
 
     fun onClick(player: Player, key: Key, typed: (String) -> String? = { null }) {
@@ -340,9 +348,8 @@ class SkillMenu(
         val clicked = gate.accept(player.uniqueId, key) ?: return
         // A text field's value comes with its button's click
         val nav = if (clicked is PartyNav.Submit) clicked.copy(typed = typed(PartyScreens.INPUT) ?: "") else clicked
-        // The event may arrive off the main thread
-        val handle = Runnable { if (player.isOnline) open(player, nav) }
-        if (Bukkit.isPrimaryThread()) handle.run() else Bukkit.getScheduler().runTask(plugin, handle)
+        // The event may arrive off the player's thread
+        tasks.now(player) { if (player.isOnline) open(player, nav) }
     }
 
     @EventHandler

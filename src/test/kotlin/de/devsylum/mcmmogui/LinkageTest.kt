@@ -295,6 +295,22 @@ class LinkageTest {
         }
     }
 
+    /**
+     * Folia throws on every call to Bukkit's scheduler, and its isPrimaryThread is true on any region's thread: only
+     * the Spigot platform's tasks (SpigotTasks) use them, everything else goes through Tasks.
+     */
+    @Test
+    fun `only SpigotTasks uses Bukkit's scheduler and its main-thread check`() {
+        val scheduling: (Ref) -> Boolean = { ref ->
+            ref.owner.startsWith("org/bukkit/scheduler/") ||
+                (ref.owner == "org/bukkit/Bukkit" || ref.owner == "org/bukkit/Server") && ref.name in setOf("getScheduler", "isPrimaryThread")
+        }
+        val users = listOf("main", "paper", "spigot").flatMap { set ->
+            classes(set).filter { file -> refs(file).any(scheduling) }.map { "$set/${it.nameWithoutExtension}" }
+        }.toSet()
+        assertEquals(setOf("spigot/SpigotTasks"), users)
+    }
+
     @Test
     fun `the Spigot platform links against Spigot 26_3`() =
         assertEquals(emptyList(), missing("spigot", "spigotMax", listOf("org/bukkit/", "net/md_5/")))

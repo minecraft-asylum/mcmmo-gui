@@ -33,7 +33,7 @@ class MenuCommand(
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         if (isUpdate(sender, args)) {
-            updates.stageNow(sender.name) { platform.send(sender, text(it)) }
+            updates.stageNow(sender) { platform.send(sender, text(it)) }
             return true
         }
         val player = sender as? Player ?: run {

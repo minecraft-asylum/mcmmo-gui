@@ -1,6 +1,8 @@
 package de.devsylum.mcmmogui.menu
 
 import com.gmail.nossr50.datatypes.player.McMMOPlayer
+import de.devsylum.mcmmogui.platform.Task
+import de.devsylum.mcmmogui.platform.Tasks
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -10,8 +12,8 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
-import org.bukkit.scheduler.BukkitTask
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** The switches on Settings that are kept across logins, by their key in the player's data. */
 enum class Setting(val key: String) {
@@ -49,21 +51,29 @@ enum class Setting(val key: String) {
  *
  * mcMMO's McMMOPlayerProfileLoadEvent can't be the trigger: it fires on the loading thread before the McMMOPlayer is
  * tracked (PlayerProfileLoadingTask schedules ApplySuccessfulProfile, then calls the event), so UserManager has no
- * player yet. The join waits for the McMMOPlayer instead. Main thread.
+ * player yet. The join waits for the McMMOPlayer instead.
+ *
+ * Each player's part runs on that player's thread; on Folia players in other regions are handled at the same time,
+ * hence the concurrent maps. A player's own set of [unrestored] switches is only touched from their thread.
  */
-class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, private val extras: McmmoExtras) : Listener {
+class KeptSettings(
+    private val plugin: Plugin,
+    private val tasks: Tasks,
+    private val source: McmmoSource,
+    private val extras: McmmoExtras,
+) : Listener {
 
     private val keys = Setting.entries.associateWith { NamespacedKey(plugin, it.key) }
 
     // Joined, waiting for mcMMO's profile
-    private val pending = HashMap<UUID, BukkitTask>()
+    private val pending = ConcurrentHashMap<UUID, Task>()
     // Restored, or switched in the menu: what mcMMO has for them is their choice, not its defaults, and is stored
-    private val ready = HashSet<UUID>()
+    private val ready = ConcurrentHashMap.newKeySet<UUID>()
     // Switches whose restore failed: mcMMO has its default, not the player's choice, so the stored value stays until
     // the player flips that switch in the menu (a typed command can't be told apart from mcMMO's default)
-    private val unrestored = HashMap<UUID, MutableSet<Setting>>()
+    private val unrestored = ConcurrentHashMap<UUID, MutableSet<Setting>>()
     // Logged once each
-    private val failed = HashSet<Setting>()
+    private val failed = ConcurrentHashMap.newKeySet<Setting>()
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onJoin(event: PlayerJoinEvent) = await(event.player)
@@ -82,22 +92,22 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
         ready.remove(player.uniqueId)
         unrestored.remove(player.uniqueId)
         var waited = 0L
-        lateinit var task: BukkitTask
-        task = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
+        val task = tasks.repeat(player, 1L, POLL_TICKS) { task ->
             waited += POLL_TICKS
-            if (!player.isOnline || pending[player.uniqueId] !== task) return@Runnable task.cancel()
+            if (!player.isOnline || pending[player.uniqueId] !== task) return@repeat task.cancel()
             val mmo = source.profile(player)
             if (mmo == null) {
                 if (waited >= GIVE_UP_TICKS) {
-                    pending.remove(player.uniqueId)
+                    pending.remove(player.uniqueId, task)
                     task.cancel()
                 }
-                return@Runnable
+                return@repeat
             }
-            pending.remove(player.uniqueId)
+            pending.remove(player.uniqueId, task)
             task.cancel()
             restore(player, mmo)
-        }, 1L, POLL_TICKS)
+        }
+        // Its first run is a tick away, on this player's thread
         pending[player.uniqueId] = task
     }
 

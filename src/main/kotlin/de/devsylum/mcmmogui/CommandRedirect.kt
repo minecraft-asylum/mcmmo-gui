@@ -8,13 +8,13 @@ import de.devsylum.mcmmogui.menu.McmmoSkills
 import de.devsylum.mcmmogui.menu.McmmoSource
 import de.devsylum.mcmmogui.menu.Nodes
 import de.devsylum.mcmmogui.menu.SkillMenu
+import de.devsylum.mcmmogui.platform.Tasks
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
-import org.bukkit.plugin.Plugin
 import java.util.Locale
 
 /**
@@ -25,7 +25,7 @@ import java.util.Locale
  * English names need matching.
  */
 class CommandRedirect(
-    private val plugin: Plugin,
+    private val tasks: Tasks,
     private val menu: SkillMenu,
     private val source: McmmoSource,
     private val extras: McmmoExtras,
@@ -49,8 +49,8 @@ class CommandRedirect(
         val party = { menu.party?.available(player) == true }
         val hit = Redirect.forMessage(event.message, ::mcmmoCommand, skills, { mayRun(player, it) }, { others(player, it) }, party, from23) { true } ?: return
         event.isCancelled = true
-        val open = Runnable { if (player.isOnline) menu.open(player, hit.nav) }
-        if (Bukkit.isPrimaryThread()) open.run() else Bukkit.getScheduler().runTask(plugin, open)
+        // Another plugin may fire the event off the player's thread
+        tasks.now(player) { if (player.isOnline) menu.open(player, hit.nav) }
     }
 
     /** McRankCommand's checks, in its order; null where it would refuse. Vanished players are not refused, as by mcMMO. */

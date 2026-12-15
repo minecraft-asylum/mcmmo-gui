@@ -11,7 +11,10 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.logging.Logger
 
-/** Paper and Spigot each have their own dialog API and click event, and only Paper sends Adventure components. */
+/**
+ * Paper and Spigot each have their own dialog API and click event, and only Paper sends Adventure components. Folia
+ * is Paper here, with Paper's schedulers ([tasks]) doing what matters there.
+ */
 interface Platform {
 
     val name: String
@@ -34,6 +37,9 @@ interface Platform {
 
     /** [onClick] may be called on any thread; its third argument reads the dialog's text fields by key. */
     fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit)
+
+    /** Where [plugin]'s code runs: a player's thread, the global one, off them. */
+    fun tasks(plugin: Plugin): Tasks
 
     companion object {
         private const val PAPER = "de.devsylum.mcmmogui.platform.PaperPlatform"

@@ -2,6 +2,7 @@ package de.devsylum.mcmmogui.update
 
 import de.devsylum.mcmmogui.MenuCommand
 import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.platform.Tasks
 import de.devsylum.mcmmogui.text.Texts
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
@@ -9,6 +10,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
+import org.bukkit.command.CommandSender
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
@@ -29,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class UpdateChecker(
     private val plugin: JavaPlugin,
     private val platform: Platform,
+    private val tasks: Tasks,
     private val jar: File,
     private val autoUpdate: Boolean,
     private val delay: Duration,
@@ -46,16 +49,15 @@ class UpdateChecker(
 
     fun start() {
         plugin.server.pluginManager.registerEvents(this, plugin)
-        val ticks = INTERVAL.seconds * 20
-        Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, Runnable { check() }, 20L * 30, ticks)
+        tasks.repeatAsync(FIRST_CHECK, INTERVAL) { check() }
     }
 
-    /** Off the main thread. */
+    /** Off the server's threads. */
     private fun fetch(): Updates {
         return Updates(current, minecraft(), platform.name.lowercase(), releases(::get))
     }
 
-    /** Off the main thread. */
+    /** Off the server's threads. */
     private fun check() {
         val updates = try {
             fetch()
@@ -86,24 +88,25 @@ class UpdateChecker(
     /**
      * `/skills update`: an admin's choice, so no [delay], and whether [autoUpdate] is on doesn't matter. The rest
      * holds: a release (no beta), for this Minecraft version and server software, the listed checksum. [reply] is
-     * called on the main thread, once or more.
+     * called on [sender]'s thread, once or more.
      */
-    fun stageNow(by: String, reply: (String) -> Unit) {
+    fun stageNow(sender: CommandSender, reply: (String) -> Unit) {
         if (!staging.compareAndSet(false, true)) {
             reply("mcMMO GUI is already checking for new versions; the answer follows.")
             return
         }
-        val answer: (String) -> Unit = { line -> Bukkit.getScheduler().runTask(plugin, Runnable { reply(line) }) }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable {
+        val answer: (String) -> Unit = { line -> tasks.later(sender) { reply(line) } }
+        val by = sender.name
+        tasks.async {
             try {
                 pickAndStage(by, answer)
             } finally {
                 staging.set(false)
             }
-        })
+        }
     }
 
-    /** Off the main thread. */
+    /** Off the server's threads. */
     private fun pickAndStage(by: String, reply: (String) -> Unit) {
         val updates = try {
             fetch()
@@ -185,6 +188,7 @@ class UpdateChecker(
         // Newest first; one page of releases is plenty, since only the newest that fits matters
         private val HANGAR = URI.create("https://hangar.papermc.io/api/v1/projects/minoneer/mcMMO-GUI/versions?channel=Release&limit=25")
         private val TIMEOUT: Duration = Duration.ofSeconds(10)
+        private val FIRST_CHECK: Duration = Duration.ofSeconds(30)
         val INTERVAL: Duration = Duration.ofHours(12)
 
         /** Modrinth's list; Hangar's only while Modrinth answers 404, which it does until it has approved the project. */

@@ -12,6 +12,7 @@ import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
 import de.devsylum.mcmmogui.Redirect
 import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.platform.Tasks
 import de.devsylum.mcmmogui.text.Format
 import de.devsylum.mcmmogui.text.McmmoText
 import net.kyori.adventure.text.Component
@@ -49,6 +50,7 @@ interface MenuHost {
  */
 class PartyMenu(
     private val plugin: Plugin,
+    private val tasks: Tasks,
     private val source: PartySource,
     private val platform: Platform,
     private val host: MenuHost,
@@ -780,10 +782,10 @@ class PartyMenu(
         val own = mmo.party ?: return
         val target = Bukkit.getPlayerExact(source.matchedName(typed)) ?: return
         if (!source.invites(player, mmo, target)) return
-        // mcMMO runs the command after this event
-        Bukkit.getScheduler().runTask(plugin, Runnable {
+        // mcMMO runs the command after this event, on the inviter's thread
+        tasks.later(player) {
             if (target.isOnline && UserManager.getPlayer(target)?.partyInvite === own) states[target.uniqueId]?.shownInvite = null
-        })
+        }
     }
 
     /**
