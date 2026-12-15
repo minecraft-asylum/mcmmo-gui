@@ -67,8 +67,10 @@ class McmmoGuiPlugin : JavaPlugin() {
         if (!McmmoVersion.supported(mcmmo)) {
             logger.warning("mcMMO $mcmmo is older than ${McmmoVersion.MINIMUM}, which mcMMO GUI needs; some screens may not open.")
         }
+        // Folia runs the Paper platform: Paper's dialogs, Folia's schedulers, which Paper has too
+        val software = if (Platform.folia()) "Folia" else platform.name
         logger.info(
-            "${platform.name} ${UpdateChecker.minecraftVersion(server.bukkitVersion)}, mcMMO $mcmmo, texts: ${Texts.current.resolved}" +
+            "$software ${UpdateChecker.minecraftVersion(server.bukkitVersion)}, mcMMO $mcmmo, texts: ${Texts.current.resolved}" +
                 (if (Screens.features.objects) "" else ", without icons and heads (Minecraft 1.21.9+ draws them)"),
         )
 

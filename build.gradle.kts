@@ -185,6 +185,8 @@ bukkit {
     version = project.version.toString()
     // The plugin checks for dialogs itself (Platform)
     apiVersion = "1.21"
+    // Folia loads only plugins that say so; its schedulers are Paper's (PaperTasks)
+    foliaSupported = true
     description = "In-game menus for mcMMO: skills, abilities, guides and leaderboards in a proper window instead of chat."
     authors = listOf("minoneer")
     website = "https://modrinth.com/plugin/mcmmo-gui"
@@ -232,7 +234,7 @@ modrinth {
     versionType = releaseVersion.map { if (it.contains('-')) "beta" else "release" }
     uploadFile.set(if (releaseJar != null) layout.projectDirectory.file(releaseJar) else tasks.shadowJar.flatMap { it.archiveFile })
     gameVersions = minecraftVersions
-    loaders = listOf("paper", "purpur", "spigot")
+    loaders = listOf("folia", "paper", "purpur", "spigot")
     detectLoaders = false
     changelog = releaseChangelog
 }
@@ -245,6 +247,7 @@ hangarPublish {
         changelog = releaseChangelog
         id = providers.environmentVariable("HANGAR_PROJECT").orElse("mcMMO-GUI")
         apiKey = providers.environmentVariable("HANGAR_API_TOKEN")
+        // Hangar lists Folia under Paper, with the project's "Supports Folia" tag (its settings, not a version's)
         platforms {
             register(Platforms.PAPER) {
                 if (releaseJar != null) jar = layout.projectDirectory.file(releaseJar) else jar = tasks.shadowJar.flatMap { it.archiveFile }

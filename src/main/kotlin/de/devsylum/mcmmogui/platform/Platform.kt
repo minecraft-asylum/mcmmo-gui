@@ -64,6 +64,9 @@ interface Platform {
             }
         }
 
+        /** Folia: Paper with a thread per region, which has Paper's dialogs and runs the Paper platform. */
+        fun folia(): Boolean = exists("io.papermc.paper.threadedregions.RegionizedServer")
+
         private fun exists(name: String): Boolean = try {
             Class.forName(name, false, Platform::class.java.classLoader)
             true
