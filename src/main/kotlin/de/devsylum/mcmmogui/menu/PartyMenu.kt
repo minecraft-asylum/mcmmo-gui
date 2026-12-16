@@ -12,6 +12,7 @@ import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
 import de.devsylum.mcmmogui.Redirect
 import de.devsylum.mcmmogui.platform.Platform
+import de.devsylum.mcmmogui.platform.Tasks
 import de.devsylum.mcmmogui.text.Format
 import de.devsylum.mcmmogui.text.McmmoText
 import net.kyori.adventure.text.Component
@@ -39,7 +40,8 @@ interface MenuHost {
 
 /**
  * The party screens: what to show, and what a click does. Every click checks again against mcMMO's live state, runs
- * mcMMO's own command (or its API where there is none) and redraws with one green or red line on top. Main thread.
+ * mcMMO's own command (or its API where there is none) and redraws with one green or red line on top. On the
+ * player's thread, as mcMMO runs its own commands; on Folia players in other regions click at the same time.
  *
  * mcMMO internals, as no API has them: a player's invitation, alliance offer and teleport record (McMMOPlayer, through
  * UserManager); handing leadership to an offline member and removing a hidden one (PartyManager, see there); the
@@ -48,6 +50,7 @@ interface MenuHost {
  */
 class PartyMenu(
     private val plugin: Plugin,
+    private val tasks: Tasks,
     private val source: PartySource,
     private val platform: Platform,
     private val host: MenuHost,
@@ -60,9 +63,11 @@ class PartyMenu(
     private val switched: (Player, Set<Setting>) -> Unit = { _, _ -> },
 ) : Listener {
 
-    /** Per player, in memory, cleared on quit. */
+    /** Per player, in memory, cleared on quit. Touched on the player's thread only, [shownInvite] aside. */
     private class State {
         val notices = mutableListOf<Notice>()
+        /** Also cleared from the thread of whoever invites the player. */
+        @Volatile
         var shownInvite: Party? = null
         var shownOffer: Party? = null
         var levelOf: Party? = null
@@ -504,13 +509,12 @@ class PartyMenu(
                 PartyAction.ToggleChat -> {
                     needParty()
                     if (!source.chatShown(player)) return Outcome.Refused(McmmoText.NO_PERMISSION.get())
-                    watched { ChatAPI.togglePartyChat(player) }
-                    if (blocked) return Outcome.Refused(t("blocked"))
+                    if (cancels.watch { ChatAPI.togglePartyChat(player) }) return Outcome.Refused(t("blocked"))
                     done(t(if (source.chatting(player)) "chat.on" else "chat.off"))
                 }
                 is PartyAction.Teleport -> {
                     val own = needParty()
-                    val uuid = own.members.entries.firstOrNull { it.value.equals(action.name, ignoreCase = true) }?.key
+                    val uuid = Snapshot.members(own).firstOrNull { it.second.equals(action.name, ignoreCase = true) }?.first
                         ?: return Outcome.Refused(t("member.gone"))
                     check(PartyRules.teleport(source.teleportFacts(player, mmo, own), source.targetFacts(player, uuid, action.name)))
                     val target = source.onlineMember(player, uuid)!!
@@ -557,7 +561,7 @@ class PartyMenu(
                     // setPartyLeader (by name, deprecated) can't do
                     if (online != null) command(player, "party owner ${online.name}") { own.leader.uniqueId == action.uuid } ?: done(t("leader.made", online.name))
                     else {
-                        watched { mcMMO.p.partyManager.setPartyLeader(action.uuid, own) }
+                        cancels.watch { mcMMO.p.partyManager.setPartyLeader(action.uuid, own) }
                         if (own.leader.uniqueId == action.uuid) done(t("leader.made", action.name)) else Outcome.Close
                     }
                 }
@@ -574,7 +578,7 @@ class PartyMenu(
                     else {
                         val hidden = Bukkit.getPlayer(action.uuid)
                         val manager = mcMMO.p.partyManager
-                        watched {
+                        val blocked = cancels.watch {
                             if (hidden == null) manager.removeFromParty(Bukkit.getOfflinePlayer(action.uuid), own)
                             else if (manager.handlePartyChangeEvent(hidden, own.name, null, McMMOPartyChangeEvent.EventReason.KICKED_FROM_PARTY)) {
                                 UserManager.getPlayer(hidden)?.let(manager::processPartyLeaving)
@@ -695,7 +699,7 @@ class PartyMenu(
         if (target.isLocked && target.password == null) return stop(Outcome.Refused(t("join.invite-only", target.name)))
         if (target.isLocked && action.password == null) return stop(Outcome.Done(null, PartyNav.JoinPassword(target.name, null, "", then)))
         if (target.isLocked && action.password != target.password) return stop(Outcome.Refused(t("join-password.wrong")))
-        val through = PartyRules.joinThrough(target.getVisibleMembers(player).filter { it != player }) { it.uniqueId == target.leader.uniqueId }
+        val through = PartyRules.joinThrough(Snapshot.visible(target, player).filter { it != player }) { it.uniqueId == target.leader.uniqueId }
             ?: return stop(Outcome.Refused(t("join.nobody", target.name)))
         return JoinCheck.Through(target, through)
     }
@@ -751,20 +755,17 @@ class PartyMenu(
 
     // ---- running mcMMO's commands
 
-    @Volatile
-    private var watching = false
-    @Volatile
-    private var blocked = false
-
     /** Whether a plugin cancels mcMMO's party events while the menu runs something. */
+    private val cancels = CancelWatch()
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     fun onPartyChange(event: McMMOPartyChangeEvent) {
-        if (watching && event.isCancelled) blocked = true
+        if (event.isCancelled) cancels.cancelled()
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     fun onAllianceChange(event: McMMOPartyAllianceChangeEvent) {
-        if (watching && event.isCancelled) blocked = true
+        if (event.isCancelled) cancels.cancelled()
     }
 
     /**
@@ -781,19 +782,9 @@ class PartyMenu(
         val own = mmo.party ?: return
         val target = Bukkit.getPlayerExact(source.matchedName(typed)) ?: return
         if (!source.invites(player, mmo, target)) return
-        // mcMMO runs the command after this event
-        Bukkit.getScheduler().runTask(plugin, Runnable {
+        // mcMMO runs the command after this event, on the inviter's thread
+        tasks.later(player) {
             if (target.isOnline && UserManager.getPlayer(target)?.partyInvite === own) states[target.uniqueId]?.shownInvite = null
-        })
-    }
-
-    private fun watched(run: () -> Unit) {
-        blocked = false
-        watching = true
-        try {
-            run()
-        } finally {
-            watching = false
         }
     }
 
@@ -808,7 +799,7 @@ class PartyMenu(
         val message = event.message.removePrefix("/")
         // Dispatching writes no "issued server command" line
         plugin.logger.info("${player.name} (menu): /$message")
-        watched { Bukkit.dispatchCommand(player, message) }
+        val blocked = cancels.watch { Bukkit.dispatchCommand(player, message) }
         return if (blocked) Outcome.Refused(t("blocked")) else null
     }
 

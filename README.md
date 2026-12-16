@@ -6,7 +6,7 @@ mcMMO GUI brings the complete mcMMO player experience into Minecraft's native me
 
 Built as an alternative to traditional chest GUIs and chat commands, this free and open-source mcMMO add-on integrates with your existing setup and automatically adapts to your server's language and compatible resource packs. Install it as-is or customize its appearance and behaviour to suit your server.
 
-Available for Paper and Spigot, with native interfaces for both Java and Bedrock Edition. No client mods, mandatory resource packs or additional menu configuration required.
+Available for Paper, Spigot and Folia, with native interfaces for both Java and Bedrock Edition. No client mods, mandatory resource packs or additional menu configuration required.
 
 ![mcMMO GUI skill overview with skill levels, rankings and active XP events](https://raw.githubusercontent.com/minecraft-asylum/mcmmo-gui/main/docs/images/vanilla/vanilla-02-skills-mining-tooltip.jpg)
 
@@ -88,7 +88,7 @@ No configuration is required. The plugin automatically integrates with your exis
 
 **Requirements**
 
-- Paper 1.21.7+ or Spigot 1.21.6+
+- Paper 1.21.7+, Spigot 1.21.6+ or Folia 1.21.8+
 - mcMMO 2.2.040+
 - Optionally Geyser for Bedrock Edition support
 

@@ -59,6 +59,8 @@ class SpigotPlatform : Platform {
         return Skin(Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8)), null)
     }
 
+    override fun tasks(plugin: Plugin): Tasks = SpigotTasks(plugin)
+
     override fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {
             @EventHandler

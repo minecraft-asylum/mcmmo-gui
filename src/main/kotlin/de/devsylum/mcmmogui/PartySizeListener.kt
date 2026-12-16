@@ -6,6 +6,7 @@ import com.gmail.nossr50.mcMMO
 import com.gmail.nossr50.util.player.UserManager
 import de.devsylum.mcmmogui.menu.McmmoLocale
 import de.devsylum.mcmmogui.menu.Nodes
+import de.devsylum.mcmmogui.menu.Snapshot
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -39,9 +40,9 @@ internal class PartySizeListener(private val locale: McmmoLocale) : Listener {
         val via = if (invite != null && invite.name.equals(target, ignoreCase = true)) PartySize.via(callers()) else PartySize.Via.UNKNOWN
         val decision = PartySize.decide(
             target = target,
-            invite = invite?.let { PartySize.Party(it.name, PartyAPI.getParties().any { p -> p === it }, it.members.size) },
+            invite = invite?.let { PartySize.Party(it.name, Snapshot.of { PartyAPI.getParties().any { p -> p === it } }, it.members.size) },
             // PartyAPI has no Party by name; its by-name calls return names or online members only
-            existing = manager.getParty(target)?.let { PartySize.Party(it.name, true, it.members.size) },
+            existing = Snapshot.of { manager.getParty(target) }?.let { PartySize.Party(it.name, true, it.members.size) },
             maxSize = PartyAPI.getMaxPartySize(),
             bypass = player.hasPermission(Nodes.PARTY_SIZE_BYPASS),
             via = via,
@@ -60,7 +61,7 @@ internal class PartySizeListener(private val locale: McmmoLocale) : Listener {
             PartySize.Decision.FullOnAccept -> player.sendMessage(
                 locale.raw("Commands.Party.PartyFull.InviteAccept", invite!!.name, PartyAPI.getMaxPartySize().toString()),
             )
-            PartySize.Decision.FullOnJoin -> player.sendMessage(locale.raw("Commands.Party.PartyFull", manager.getParty(target)?.name ?: target))
+            PartySize.Decision.FullOnJoin -> player.sendMessage(locale.raw("Commands.Party.PartyFull", Snapshot.of { manager.getParty(target) }?.name ?: target))
         }
         event.isCancelled = true
     }

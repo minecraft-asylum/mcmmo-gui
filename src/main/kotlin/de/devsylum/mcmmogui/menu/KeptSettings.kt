@@ -1,6 +1,8 @@
 package de.devsylum.mcmmogui.menu
 
 import com.gmail.nossr50.datatypes.player.McMMOPlayer
+import de.devsylum.mcmmogui.platform.Task
+import de.devsylum.mcmmogui.platform.Tasks
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -10,8 +12,8 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
-import org.bukkit.scheduler.BukkitTask
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** The switches on Settings that are kept across logins, by their key in the player's data. */
 enum class Setting(val key: String) {
@@ -49,21 +51,29 @@ enum class Setting(val key: String) {
  *
  * mcMMO's McMMOPlayerProfileLoadEvent can't be the trigger: it fires on the loading thread before the McMMOPlayer is
  * tracked (PlayerProfileLoadingTask schedules ApplySuccessfulProfile, then calls the event), so UserManager has no
- * player yet. The join waits for the McMMOPlayer instead. Main thread.
+ * player yet. The join waits for the McMMOPlayer instead.
+ *
+ * Each player's part runs on that player's thread; on Folia players in other regions are handled at the same time,
+ * hence the concurrent maps. A player's own set of [unrestored] switches is only touched from their thread.
  */
-class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, private val extras: McmmoExtras) : Listener {
+class KeptSettings(
+    private val plugin: Plugin,
+    private val tasks: Tasks,
+    private val source: McmmoSource,
+    private val extras: McmmoExtras,
+) : Listener {
 
     private val keys = Setting.entries.associateWith { NamespacedKey(plugin, it.key) }
 
     // Joined, waiting for mcMMO's profile
-    private val pending = HashMap<UUID, BukkitTask>()
+    private val pending = ConcurrentHashMap<UUID, Wait>()
     // Restored, or switched in the menu: what mcMMO has for them is their choice, not its defaults, and is stored
-    private val ready = HashSet<UUID>()
+    private val ready = ConcurrentHashMap.newKeySet<UUID>()
     // Switches whose restore failed: mcMMO has its default, not the player's choice, so the stored value stays until
     // the player flips that switch in the menu (a typed command can't be told apart from mcMMO's default)
-    private val unrestored = HashMap<UUID, MutableSet<Setting>>()
+    private val unrestored = ConcurrentHashMap<UUID, MutableSet<Setting>>()
     // Logged once each
-    private val failed = HashSet<Setting>()
+    private val failed = ConcurrentHashMap.newKeySet<Setting>()
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onJoin(event: PlayerJoinEvent) = await(event.player)
@@ -78,27 +88,29 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
 
     /** Waits for mcMMO's McMMOPlayer, then restores. */
     private fun await(player: Player) {
-        pending.remove(player.uniqueId)?.cancel()
+        // In [pending] before its task is scheduled: from [start], on Folia the first run is on the player's thread,
+        // not this one, and may come before [Tasks.repeat] returns
+        val wait = Wait()
+        pending.put(player.uniqueId, wait)?.cancel()
         ready.remove(player.uniqueId)
         unrestored.remove(player.uniqueId)
         var waited = 0L
-        lateinit var task: BukkitTask
-        task = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
+        val task = tasks.repeat(player, 1L, POLL_TICKS) { task ->
             waited += POLL_TICKS
-            if (!player.isOnline || pending[player.uniqueId] !== task) return@Runnable task.cancel()
+            if (!player.isOnline || pending[player.uniqueId] !== wait) return@repeat task.cancel()
             val mmo = source.profile(player)
             if (mmo == null) {
                 if (waited >= GIVE_UP_TICKS) {
-                    pending.remove(player.uniqueId)
+                    pending.remove(player.uniqueId, wait)
                     task.cancel()
                 }
-                return@Runnable
+                return@repeat
             }
-            pending.remove(player.uniqueId)
+            pending.remove(player.uniqueId, wait)
             task.cancel()
             restore(player, mmo)
-        }, 1L, POLL_TICKS)
-        pending[player.uniqueId] = task
+        }
+        wait.started(task)
     }
 
     private fun restore(player: Player, mmo: McMMOPlayer) {
@@ -120,8 +132,8 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
      * defaults, which [chosen] would then store over the others.
      */
     fun switching(player: Player, mmo: McMMOPlayer) {
-        val task = pending.remove(player.uniqueId) ?: return
-        task.cancel()
+        val wait = pending.remove(player.uniqueId) ?: return
+        wait.cancel()
         restore(player, mmo)
     }
 
@@ -164,6 +176,27 @@ class KeptSettings(private val plugin: Plugin, private val source: McmmoSource, 
     private fun read(player: Player): Map<Setting, Boolean> {
         val data = player.persistentDataContainer
         return Setting.entries.mapNotNull { setting -> data.get(keys.getValue(setting), PersistentDataType.BOOLEAN)?.let { setting to it } }.toMap()
+    }
+
+    /**
+     * A player's wait for mcMMO, whose task is scheduled after it is in [pending]: cancelled before that, the task is
+     * stopped once it is [started].
+     */
+    internal class Wait : Task {
+        @Volatile
+        private var cancelled = false
+        @Volatile
+        private var task: Task? = null
+
+        fun started(task: Task) {
+            this.task = task
+            if (cancelled) task.cancel()
+        }
+
+        override fun cancel() {
+            cancelled = true
+            task?.cancel()
+        }
     }
 
     companion object {

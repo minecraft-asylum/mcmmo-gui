@@ -67,8 +67,10 @@ class McmmoGuiPlugin : JavaPlugin() {
         if (!McmmoVersion.supported(mcmmo)) {
             logger.warning("mcMMO $mcmmo is older than ${McmmoVersion.MINIMUM}, which mcMMO GUI needs; some screens may not open.")
         }
+        // Folia runs the Paper platform: Paper's dialogs, Folia's schedulers, which Paper has too
+        val software = Platform.software(platform.name)
         logger.info(
-            "${platform.name} ${UpdateChecker.minecraftVersion(server.bukkitVersion)}, mcMMO $mcmmo, texts: ${Texts.current.resolved}" +
+            "$software ${UpdateChecker.minecraftVersion(server.bukkitVersion)}, mcMMO $mcmmo, texts: ${Texts.current.resolved}" +
                 (if (Screens.features.objects) "" else ", without icons and heads (Minecraft 1.21.9+ draws them)"),
         )
 
@@ -77,21 +79,22 @@ class McmmoGuiPlugin : JavaPlugin() {
         // and our pull requests' texts where they apply
         McmmoText.lookup = { key, args -> source.locale.text(key, *args) }
         extras = McmmoExtras(logger, mcmmo, source)
-        kept = KeptSettings(this, source, extras)
+        val tasks = platform.tasks(this)
+        kept = KeptSettings(this, tasks, source, extras)
         server.pluginManager.registerEvents(kept, this)
         kept.start()
         redirecting = config.redirectMcmmoCommands
         val menu = SkillMenu(
-            this, source, extras, platform, icons = config.icons, partyScreens = config.party, redirecting = redirecting,
+            this, source, extras, platform, tasks, icons = config.icons, partyScreens = config.party, redirecting = redirecting,
             switching = kept::switching, switched = kept::chosen,
         )
         server.pluginManager.registerEvents(menu, this)
         menu.party?.let { server.pluginManager.registerEvents(it, this) }
         platform.listenClicks(this, menu::onClick)
-        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(this, menu, source, extras), this)
+        if (redirecting) server.pluginManager.registerEvents(CommandRedirect(tasks, menu, source, extras), this)
         if (config.fixPartySizeCounting) server.pluginManager.registerEvents(PartySizeListener(source.locale), this)
 
-        val updates = UpdateChecker(this, platform, file, config.autoUpdate, config.autoUpdateDelay)
+        val updates = UpdateChecker(this, platform, tasks, file, config.autoUpdate, config.autoUpdateDelay)
         command = MenuCommand(menu, source, extras, platform, updates)
         val own = checkNotNull(getCommand(MenuCommand.NAME)) { "plugin.yml has no /${MenuCommand.NAME}" }
         own.setExecutor(command)

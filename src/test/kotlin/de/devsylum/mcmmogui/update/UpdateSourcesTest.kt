@@ -84,7 +84,7 @@ class UpdateSourcesTest {
         assertEquals("1.2.0", release.version)
         assertEquals("release", release.type)
         assertEquals(java.time.Instant.parse("2026-11-30T20:53:28.133751Z"), release.published)
-        assertEquals(listOf("paper", "spigot"), release.loaders)
+        assertEquals(listOf("paper", "spigot", "folia"), release.loaders)
         assertTrue("26.3" in release.gameVersions && "1.21.7" in release.gameVersions && "1.21.6" !in release.gameVersions)
         assertEquals(
             Release.RemoteFile(
@@ -144,6 +144,8 @@ class UpdateSourcesTest {
         assertNull(Updates("1.1.0", "1.21.6", "spigot", releases).newest)
         assertNull(Updates("1.1.0", "26.4", "paper", releases).newest)
         assertNull(Updates("1.2.0", "26.3", "paper", releases).newest)
-        assertNull(Updates("1.1.0", "26.3", "folia", releases).newest)
+        // Hangar has no Folia flag per version: a Folia server runs a release that declares Folia, so any newer one counts
+        assertEquals("1.2.0", Updates("1.1.0", "26.3", "folia", releases).newest?.version)
+        assertNull(Updates("1.1.0", "26.4", "folia", releases).newest)
     }
 }

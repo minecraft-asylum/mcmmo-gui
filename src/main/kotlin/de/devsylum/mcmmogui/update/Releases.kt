@@ -80,7 +80,11 @@ data class Release(
             return (parsed.firstOrNull { it.first } ?: parsed.firstOrNull())?.second
         }
 
-        /** Hangar lists the jar under PAPER only; it is the same jar for Spigot. */
+        /**
+         * Hangar lists the jar under PAPER only; it is the same jar for Spigot and Folia. Hangar has no Folia flag per
+         * version, so each counts for Folia: a Folia server runs a release that declares Folia, and only newer ones
+         * are offered.
+         */
         private fun hangar(json: JsonObject): Release? {
             val version = json.string("name") ?: return null
             val channel = (json.get("channel") as? JsonObject)?.string("name") ?: return null
@@ -91,7 +95,7 @@ data class Release(
             val file = paper?.string("downloadUrl")?.let { url ->
                 RemoteFile(url, info?.string("name") ?: return@let null, Checksum.SHA_256, info.string("sha256Hash") ?: return@let null)
             }
-            return Release(version, channel.lowercase(), published, minecraft, listOf("paper", "spigot"), file, "$HANGAR_PAGE/versions/$version")
+            return Release(version, channel.lowercase(), published, minecraft, listOf("paper", "spigot", "folia"), file, "$HANGAR_PAGE/versions/$version")
         }
 
         private fun JsonObject.string(name: String): String? =

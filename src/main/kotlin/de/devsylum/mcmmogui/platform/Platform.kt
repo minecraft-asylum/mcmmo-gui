@@ -11,7 +11,10 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 import java.util.logging.Logger
 
-/** Paper and Spigot each have their own dialog API and click event, and only Paper sends Adventure components. */
+/**
+ * Paper and Spigot each have their own dialog API and click event, and only Paper sends Adventure components. Folia
+ * is Paper here, with Paper's schedulers ([tasks]) doing what matters there.
+ */
 interface Platform {
 
     val name: String
@@ -35,6 +38,9 @@ interface Platform {
     /** [onClick] may be called on any thread; its third argument reads the dialog's text fields by key. */
     fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit)
 
+    /** Where [plugin]'s code runs: a player's thread, the global one, off them. */
+    fun tasks(plugin: Plugin): Tasks
+
     companion object {
         private const val PAPER = "de.devsylum.mcmmogui.platform.PaperPlatform"
         private const val SPIGOT = "de.devsylum.mcmmogui.platform.SpigotPlatform"
@@ -57,6 +63,15 @@ interface Platform {
                 null
             }
         }
+
+        /** Folia: Paper with a thread per region, which has Paper's dialogs and runs the Paper platform. */
+        fun folia(): Boolean = exists("io.papermc.paper.threadedregions.RegionizedServer")
+
+        /**
+         * The server software by its own name, which the platform's [name] isn't on Folia: for the log, and, lowercase,
+         * the loader a release must list to run here (Folia refuses a jar that doesn't declare it).
+         */
+        fun software(name: String, folia: Boolean = folia()): String = if (folia) "Folia" else name
 
         private fun exists(name: String): Boolean = try {
             Class.forName(name, false, Platform::class.java.classLoader)

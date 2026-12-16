@@ -44,6 +44,8 @@ class PaperPlatform : Platform {
     override fun skin(player: Player): Skin? =
         player.playerProfile.properties.firstOrNull { it.name == "textures" }?.let { Skin(it.value, it.signature) }
 
+    override fun tasks(plugin: Plugin): Tasks = PaperTasks(plugin)
+
     override fun listenClicks(plugin: Plugin, onClick: (Player, Key, (String) -> String?) -> Unit) {
         plugin.server.pluginManager.registerEvents(object : Listener {
             @EventHandler
