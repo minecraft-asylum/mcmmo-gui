@@ -35,6 +35,12 @@ val minecraftVersions = providers.gradleProperty("minecraftVersions").get().spli
 val paperMinVersion = providers.gradleProperty("paperMinVersion").get()
 
 repositories {
+    // Google's mirror of Maven Central first: Maven Central rate-limits CI runners (HTTP 429). It mirrors
+    // releases only; Maven Central stays as the fallback.
+    maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+        name = "MavenCentralGoogleMirror"
+        mavenContent { releasesOnly() }
+    }
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/") {
         content { includeGroup("io.papermc.paper"); includeGroup("com.mojang"); includeGroup("net.md-5") }
