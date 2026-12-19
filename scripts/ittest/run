@@ -137,7 +137,11 @@ printf '%s\n' online-mode=false server-ip=127.0.0.1 "server-port=$((30000 + RAND
 LOG="${RUN}/server.log"
 
 mkfifo "${RUN}/console"
-( cd "${RUN}" && exec "${JAVA}" -Xms512M -Xmx1G -jar server.jar --nogui < console > "${LOG}" 2>&1 ) &
+# Spigot loads plugin libraries from Maven Central, which rate-limits CI runners (HTTP 429); point it at Google's
+# mirror, which Paper uses by default.
+( cd "${RUN}" && exec "${JAVA}" -Xms512M -Xmx1G \
+  -Dorg.bukkit.plugin.java.LibraryLoader.centralURL=https://maven-central.storage-download.googleapis.com/maven2 \
+  -jar server.jar --nogui < console > "${LOG}" 2>&1 ) &
 SERVER=$!
 exec 3> "${RUN}/console"
 for _ in $(seq 1 300); do
