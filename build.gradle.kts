@@ -96,10 +96,8 @@ dependencies {
     linkAdventure52("net.kyori:adventure-api:5.2.0")
     linkAdventure52("net.kyori:adventure-text-serializer-legacy:5.2.0")
     linkPaperMin(libs.paper.api)
-    linkPaperMax("io.papermc.paper:paper-api:26.4.build.50-alpha")
-    // The first 26.4 snapshot by its timestamp: Spigot's repository has the jar, but not yet the index that
-    // 26.4-R0.1-SNAPSHOT resolves through. Switch back to -SNAPSHOT once it does.
-    linkSpigotMax("org.spigotmc:spigot-api:26.4-R0.1-20261208.162557-1")
+    linkPaperMax("io.papermc.paper:paper-api:26.4.1.build.74-alpha")
+    linkSpigotMax("org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT")
     for ((version, link) in gateMcmmo) {
         link("com.gmail.nossr50.mcMMO:mcMMO:$version") { isTransitive = false }
         link(libs.spigot.api)
