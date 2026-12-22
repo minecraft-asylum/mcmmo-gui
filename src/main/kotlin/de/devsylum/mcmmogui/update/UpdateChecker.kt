@@ -27,7 +27,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Asks Modrinth for its version list, and Hangar while Modrinth doesn't list the project; nothing about the server is sent. */
+/** Asks Modrinth for its version list, and Hangar if Modrinth doesn't list the project; nothing about the server is sent. */
 class UpdateChecker(
     private val plugin: JavaPlugin,
     private val platform: Platform,
@@ -193,7 +193,7 @@ class UpdateChecker(
         private val FIRST_CHECK: Duration = Duration.ofSeconds(30)
         val INTERVAL: Duration = Duration.ofHours(12)
 
-        /** Modrinth's list; Hangar's only while Modrinth answers 404, which it does until it has approved the project. */
+        /** Modrinth's list; Hangar's only if Modrinth answers 404, as it does for a project it doesn't list. */
         internal fun releases(get: (URI) -> String): List<Release> {
             val modrinth = try {
                 get(MODRINTH)
@@ -239,7 +239,7 @@ class UpdateChecker(
                 .hoverEvent(HoverEvent.showText(text(texts.get("update.click"))))
 
         internal fun couldNotCheck(e: Exception): String =
-            "Could not check for new versions (${e.message ?: e}). Check for them here: ${Release.DOWNLOAD_PAGE}"
+            "Could not check for new versions (${e.message ?: e}). Check for them here: ${Release.PROJECT_PAGE}"
 
         /** "1.21.8-R0.1-SNAPSHOT" → "1.21.8", "26.3.build.265-stable" → "26.3". */
         fun minecraftVersion(bukkit: String): String =

@@ -37,9 +37,6 @@ data class Release(
         const val PROJECT_PAGE = "https://modrinth.com/plugin/$PROJECT"
         private const val HANGAR_PAGE = "https://hangar.papermc.io/minoneer/mcMMO-GUI"
 
-        /** Where an admin is sent when the check fails. SpigotMC until Modrinth lists the project. */
-        const val DOWNLOAD_PAGE = "https://www.spigotmc.org/resources/mcmmo-gui.141036/"
-
         /** Modrinth's version list. Entries missing a field are left out; null for a body that is no list. */
         fun parseList(body: String): List<Release>? {
             val json = parse(body) ?: return null
