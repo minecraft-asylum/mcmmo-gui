@@ -71,7 +71,7 @@ class UpdateSourcesTest {
     fun `a Hangar failure during the fallback is a failure`() {
         val down = Fake({ status("api.modrinth.com", 404) }, { status("hangar.papermc.io", 502) })
         val e = assertFailsWith<HttpStatus> { UpdateChecker.releases(down) }
-        assertEquals("Could not check for new versions (hangar.papermc.io answered 502). Check for them here: ${Release.DOWNLOAD_PAGE}",
+        assertEquals("Could not check for new versions (hangar.papermc.io answered 502). Check for them here: ${Release.PROJECT_PAGE}",
             UpdateChecker.couldNotCheck(e))
         assertFailsWith<IOException> { UpdateChecker.releases(Fake({ status("api.modrinth.com", 404) }, { throw IOException("timeout") })) }
         val garbled = assertFailsWith<IllegalStateException> { UpdateChecker.releases(Fake({ status("api.modrinth.com", 404) }, { "[]" })) }
