@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 plugin-yml = "0.9.0"
 # Adventure as the core compiles against it, and as Spigot servers load it (plugin.yml libraries). Paper servers
 # use their own: 4.23 on 1.21.7 up to 5.2 on 26.3; the core keeps to the API all of them share (ApiCompatTest).
@@ -17,7 +17,7 @@ shadow = "9.6.1"
 bstats = "3.2.1"
 # config.yml; on Spigot and Paper loaded through plugin.yml libraries, like Kotlin. The core module: the Paper one
 # reads Paper-only API (Plugin.getDataPath).
-kraftlin = "0.9.0"
+kraftlin = "0.9.1"
 
 [libraries]
 spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot-api" }
