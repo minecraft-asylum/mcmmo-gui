@@ -37,7 +37,7 @@ internal class McmmoLocale(
     private val keys: LocaleKeys? = localeKeys(::keysFailed)?.also { keys ->
         // The override file as mcMMO read it: getCurrentLocale loads mcMMO's locale where nothing has yet
         optional(LOCALE_KEYS, Unit) {
-            currentLocale()
+            val _ = currentLocale()
             keys.load()
         }
     }
